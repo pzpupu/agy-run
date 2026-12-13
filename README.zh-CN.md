@@ -6,11 +6,15 @@
 
 **零依赖、低侵入的 Google Antigravity 侧边栏任务启动工作台（原生兼容 `.vscode/tasks.json` 与 `.vscode/launch.json`）**
 
+[![GitHub Release](https://img.shields.io/github/v/release/pzpupu/agy-run?style=flat-square&logo=github&logoColor=white&label=release&color=2563EB&labelColor=0F172A)](https://github.com/pzpupu/agy-run/releases)
 [![npm](https://img.shields.io/npm/v/agy-run?style=flat-square&logo=npm&logoColor=white&color=CB3837&labelColor=0F172A)](https://www.npmjs.com/package/agy-run)
+[![CI](https://img.shields.io/github/actions/workflow/status/pzpupu/agy-run/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI&labelColor=0F172A)](https://github.com/pzpupu/agy-run/actions/workflows/ci.yml)
+[![MIT 协议](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
+<br />
+[![Antigravity 2.0+](https://img.shields.io/badge/Antigravity-2.0%2B-6366F1?style=flat-square&labelColor=0F172A)](#兼容性说明)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#快速开始)
 [![零运行期依赖](https://img.shields.io/badge/runtime%20deps-0-38BDF8?style=flat-square&labelColor=0F172A)](#架构组成)
 [![支持平台](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#兼容性说明)
-[![MIT 协议](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
 
 [English](README.md) · 简体中文 · [快速开始](#快速开始) · [核心能力](#核心能力) · [安全说明](SECURITY.md) · [更新日志](CHANGELOG.md)
 

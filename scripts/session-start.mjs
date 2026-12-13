@@ -37,7 +37,8 @@ export function buildSessionStartOutput(snap) {
     if (item.kind === 'compound') continue;
     const status = item.run?.status;
     if (status === 'starting' || status === 'ready' || status === 'running') {
-      const details = [status];
+      const details = [item.run?.external ? '外部运行中' : status];
+      if (item.run?.external && item.run?.pid) details.push(`PID ${item.run.pid}`);
       if (item.run?.detectedUrls?.length) details.push(item.run.detectedUrls[0]);
       if (item.run?.logFile) details.push(`日志: ${item.run.logFile}`);
       active.push(`${item.label} (${details.join(', ')})`);

@@ -1114,8 +1114,29 @@
       justify-content: center;
       gap: 12px;
       height: 100%;
+      padding: 16px;
+      text-align: center;
       color: var(--ar-muted);
       font: 13px var(--ar-sans);
+    }
+    .log-empty.stack {
+      flex-direction: column;
+      gap: 10px;
+    }
+    .log-empty-sub {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: 11.5px var(--ar-mono);
+      color: var(--ar-muted);
+    }
+    .log-empty-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     .jump-bottom {
@@ -1749,7 +1770,10 @@
           const urls = item.run?.detectedUrls?.length ? ` (${item.run.detectedUrls.join(', ')})` : '';
           const logHint = item.run?.logFile ? ` [日志: ${item.run.logFile}]` : '';
           if (isActive(st)) {
-            activeLines.push(`- ${item.label}: ${st}${urls}${logHint}`);
+            const stateLabel = item.run?.external
+              ? `外部运行中${item.run?.pid ? `, PID ${item.run.pid}` : ''}`
+              : st;
+            activeLines.push(`- ${item.label}: ${stateLabel}${urls}${logHint}`);
           } else if (st === 'failed') {
             const err = item.run?.error ? ` (${item.run.error})` : '';
             failedLines.push(`- ${item.label}: failed${err}${logHint}`);
@@ -1948,6 +1972,14 @@
         el.warningsBar.title = msg;
       }
 
+      function formatSignalDuration(item) {
+        const dur = formatDuration(item.run?.startedAt);
+        if (item.run?.external) {
+          return dur ? `外部 · ${dur}` : '外部';
+        }
+        return dur;
+      }
+
       function buildTaskSignal(item, effectiveStatus) {
         const run = item.run || {};
         if (effectiveStatus === 'starting') return { text: '启动中', cls: 'warn' };
@@ -1956,8 +1988,8 @@
           const code = run.exitCode !== null && run.exitCode !== undefined ? `exit ${run.exitCode}` : '失败';
           return { text: code, cls: 'err' };
         }
-        if ((effectiveStatus === 'ready' || effectiveStatus === 'running') && run.startedAt) {
-          return { text: formatDuration(run.startedAt), cls: 'ok', liveDuration: true };
+        if ((effectiveStatus === 'ready' || effectiveStatus === 'running') && (run.startedAt || run.external)) {
+          return { text: formatSignalDuration(item), cls: 'ok', liveDuration: Boolean(run.startedAt) };
         }
         if (effectiveStatus === 'succeeded' && run.startedAt && run.endedAt) {
           return { text: formatDuration(run.startedAt, run.endedAt), cls: '' };
@@ -1989,7 +2021,7 @@
         }
 
         if (effectiveStatus === 'ready' || effectiveStatus === 'running') {
-          tile.title = '运行中，点击查看日志';
+          tile.title = item.run?.external ? `外部进程运行中 (PID ${item.run.pid})，点击查看详情` : '运行中，点击查看日志';
           const glow = document.createElement('span');
           glow.className = 'tile-glow-dot';
           tile.appendChild(glow);
@@ -2166,7 +2198,7 @@
           restartBtn.type = 'button';
           restartBtn.className = 'ctrl-btn';
           restartBtn.disabled = isPending;
-          restartBtn.title = '重启';
+          restartBtn.title = run.external ? '重启并接管日志' : '重启';
           const rIcon = iconRestart();
           if (isPending) rIcon.classList.add('spinner-ring');
           restartBtn.appendChild(rIcon);
@@ -2177,7 +2209,7 @@
           stopBtn.type = 'button';
           stopBtn.className = 'ctrl-btn stop';
           stopBtn.disabled = isPending;
-          stopBtn.title = '停止';
+          stopBtn.title = run.external ? '停止外部进程' : '停止';
           stopBtn.appendChild(iconStop());
           stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
           actions.appendChild(stopBtn);
@@ -2321,6 +2353,8 @@
         else if (effectiveStatus === 'stopping') parts.push('停止中');
         else if (effectiveStatus === 'failed') {
           parts.push(run.exitCode !== null && run.exitCode !== undefined ? `exit ${run.exitCode}` : '失败');
+        } else if (run.external) {
+          parts.push('外部');
         }
         if (run.pid) parts.push(`PID ${run.pid}`);
         if (run.startedAt && (running || (run.endedAt && effectiveStatus !== 'failed'))) {
@@ -2424,6 +2458,38 @@
         el.logView.textContent = '';
 
         if (logs.length === 0) {
+          if (item.run?.external) {
+            const empty = document.createElement('div');
+            empty.className = 'log-empty stack';
+            const txt = document.createElement('div');
+            txt.textContent = `由外部进程运行中（PID ${item.run.pid}），无法实时接管标准输出`;
+            empty.appendChild(txt);
+            if (item.run.externalCommand) {
+              const cmdEl = document.createElement('div');
+              cmdEl.className = 'log-empty-sub';
+              cmdEl.textContent = compactCommandPreview(item.run.externalCommand, item.relativeCwd);
+              cmdEl.title = item.run.externalCommand;
+              empty.appendChild(cmdEl);
+            }
+            const btns = document.createElement('div');
+            btns.className = 'log-empty-actions';
+            const restartBtn = document.createElement('button');
+            restartBtn.type = 'button';
+            restartBtn.className = 'btn-primary sm';
+            restartBtn.textContent = '重启以接管日志';
+            restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
+            const stopBtn = document.createElement('button');
+            stopBtn.type = 'button';
+            stopBtn.className = 'btn-ghost';
+            stopBtn.textContent = '停止进程';
+            stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
+            btns.appendChild(restartBtn);
+            btns.appendChild(stopBtn);
+            empty.appendChild(btns);
+            el.logView.appendChild(empty);
+            el.jumpBottomBtn.classList.remove('visible');
+            return;
+          }
           const empty = document.createElement('div');
           empty.className = 'log-empty';
           const txt = document.createElement('span');
@@ -2466,6 +2532,12 @@
         const frag = document.createDocumentFragment();
         for (const entry of filtered) {
           frag.appendChild(renderAnsiLine(entry));
+        }
+        if (item.run?.external) {
+          frag.appendChild(renderAnsiLine({
+            stream: 'system',
+            text: `提示：当前由外部进程运行中 (PID ${item.run.pid})，上方为此前历史日志；点击重启可由快捷命令接管实时输出。`,
+          }));
         }
         el.logView.appendChild(frag);
         if (state.autoFollow) {
@@ -2797,12 +2869,20 @@
         if (eventName === 'status' && state.snapshot && payload.workspaceFolder === state.activeWorkspace) {
           const item = state.snapshot.items.find((i) => i.id === payload.id);
           if (item) {
+            const prevExternal = Boolean(item.run?.external);
             item.run = payload.run;
+            const nextExternal = Boolean(item.run?.external);
             renderHeader();
             patchTaskCardInPlace(item);
             autoSyncWorkspaceStatus();
             if (state.selectedId === payload.id || state.parentCompoundId === payload.id) {
               renderDrawerHeader();
+              if (
+                state.selectedId === payload.id &&
+                (prevExternal !== nextExternal || (state.logsById.get(payload.id) || []).length === 0)
+              ) {
+                renderDrawerLogs();
+              }
             }
           }
           return;
@@ -3202,7 +3282,7 @@
         for (const node of durationNodes) {
           const item = state.snapshot.items.find((i) => i.id === node.dataset.durationId);
           if (item?.run?.startedAt && isActive(getEffectiveStatus(item))) {
-            node.textContent = formatDuration(item.run.startedAt);
+            node.textContent = formatSignalDuration(item);
           }
         }
         const selected = getSelectedItem();

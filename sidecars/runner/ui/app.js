@@ -975,7 +975,7 @@ function renderList({ animate = false } = {}) {
       titleWrap.appendChild(titleSpan);
       const countSpan = document.createElement('span');
       countSpan.className = 'section-count';
-      countSpan.textContent = String(group.items.length);
+      countSpan.textContent = `(${group.items.length})`;
       heading.appendChild(titleWrap);
       heading.appendChild(countSpan);
       sec.appendChild(heading);

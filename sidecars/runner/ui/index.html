@@ -783,7 +783,7 @@
     }
     .url-chip:hover { background: color-mix(in srgb, var(--ar-link) 18%, transparent); }
 
-    .url-preview-btn {
+    .url-copy-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -791,9 +791,10 @@
       padding: 0 7px;
       color: var(--ar-link);
       border-left: 1px solid color-mix(in srgb, var(--ar-link) 22%, transparent);
-      transition: background 140ms var(--ar-ease-out);
+      transition: background 140ms var(--ar-ease-out), color 140ms var(--ar-ease-out);
     }
-    .url-preview-btn:hover { background: color-mix(in srgb, var(--ar-link) 22%, transparent); }
+    .url-copy-btn:hover { background: color-mix(in srgb, var(--ar-link) 22%, transparent); }
+    .url-copy-btn.copied { color: var(--ar-ok); }
 
     .card-actions {
       display: flex;
@@ -1682,12 +1683,54 @@
           { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12', 'stroke-width': '2.1' } },
         ], 15);
       }
-      function iconPreview() {
+      function iconCopy() {
         return createSvg([
-          { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
-          { tag: 'line', attrs: { x1: '3', y1: '12', x2: '21', y2: '12' } },
-          { tag: 'path', attrs: { d: 'M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18' } },
+          { tag: 'rect', attrs: { x: '9', y: '9', width: '11', height: '11', rx: '2' } },
+          { tag: 'path', attrs: { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' } },
         ], 12);
+      }
+      function iconCheck() {
+        return createSvg([
+          { tag: 'polyline', attrs: { points: '5 12.5 10 17.5 19.5 7.5', 'stroke-width': '2.3' } },
+        ], 12);
+      }
+
+      /**
+       * 判断当前 Sidecar 是否已绑定有效对话且具备向当前对话发送消息的能力。
+       */
+      function hasActiveConversationAgent() {
+        return Boolean(
+          typeof window.sidecar?.conversationId === 'string' &&
+          window.sidecar.conversationId.trim() &&
+          window.sidecar?.agent?.sendMessage
+        );
+      }
+
+      /**
+       * 写入剪贴板（在受限 iframe 环境下自动降级到 textarea + execCommand，提升复制成功率）。
+       */
+      async function copyTextToClipboard(text) {
+        if (navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch {}
+        }
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          ta.style.pointerEvents = 'none';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return Boolean(ok);
+        } catch {
+          return false;
+        }
       }
 
       async function openSourceLocation(rawFile) {
@@ -2376,23 +2419,30 @@
             });
             grp.appendChild(ub);
 
-            if (window.sidecar?.agent?.sendMessage) {
-              const pb = document.createElement('button');
-              pb.type = 'button';
-              pb.className = 'url-preview-btn';
-              pb.title = `在 Antigravity 内置浏览器预览 ${u}`;
-              pb.appendChild(iconPreview());
-              pb.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                try {
-                  await window.sidecar.agent.sendMessage(`请在内置浏览器中打开并查看本地服务页面 ${u}（由 VS Code 任务「${item.label}」提供）。`);
-                  showToast('已请求内置浏览器预览');
-                } catch (err) {
-                  showToast(`触发预览失败: ${err.message}`);
-                }
-              });
-              grp.appendChild(pb);
-            }
+            const cb = document.createElement('button');
+            cb.type = 'button';
+            cb.className = 'url-copy-btn';
+            cb.title = `复制地址 ${u}`;
+            cb.setAttribute('aria-label', `复制地址 ${u}`);
+            cb.appendChild(iconCopy());
+            let copyResetTimer = null;
+            cb.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              const ok = await copyTextToClipboard(u);
+              if (!ok) {
+                showToast('复制地址失败');
+                return;
+              }
+              cb.classList.add('copied');
+              cb.replaceChildren(iconCheck());
+              clearTimeout(copyResetTimer);
+              copyResetTimer = setTimeout(() => {
+                cb.classList.remove('copied');
+                cb.replaceChildren(iconCopy());
+              }, 1100);
+              showToast('已复制地址');
+            });
+            grp.appendChild(cb);
             urlRow.appendChild(grp);
           }
           body.appendChild(urlRow);
@@ -2513,7 +2563,7 @@
           el.emptyState.hidden = false;
           el.emptyTitle.textContent = '未发现任务配置';
           el.emptySub.textContent = '添加 .vscode/tasks.json 或 launch.json 后自动识别';
-          el.genConfigBtn.hidden = !window.sidecar?.agent?.sendMessage;
+          el.genConfigBtn.hidden = !hasActiveConversationAgent();
           el.retryLoadBtn.hidden = true;
           return;
         }
@@ -2753,7 +2803,7 @@
 
         const hasContext = effectiveStatus === 'failed' || logs.length > 0;
         const canAttach = Boolean(window.sidecar?.conversationId && window.sidecar?.ui?.addArtifactComment);
-        const canSend = Boolean(window.sidecar?.agent?.sendMessage);
+        const canSend = hasActiveConversationAgent();
         const canFork = Boolean(window.sidecar?.agent?.startConversation);
         const anyAi = hasContext && (canAttach || canSend || canFork);
 
@@ -3520,12 +3570,8 @@
           return;
         }
         const text = visible.map((l) => stripAnsi(l.text)).join('\n');
-        try {
-          await navigator.clipboard.writeText(text);
-          showToast(`已复制 ${visible.length} 行日志`);
-        } catch {
-          showToast('复制失败');
-        }
+        const copied = await copyTextToClipboard(text);
+        showToast(copied ? `已复制 ${visible.length} 行日志` : '复制失败');
       });
 
       el.clearLogsBtn.addEventListener('click', async () => {
@@ -3645,7 +3691,7 @@
       el.sendToChatBtn.addEventListener('click', async () => {
         closeAiMenu();
         const item = getSelectedItem();
-        if (!item || !window.sidecar?.agent?.sendMessage) return;
+        if (!item || !hasActiveConversationAgent()) return;
         const { snippet, summary } = buildTaskContextPayload(item, 60);
         const msg = `${summary}，请结合以下输出协助排查或处理：\n\n\`\`\`text\n${snippet}\n\`\`\``;
         try {
@@ -3680,7 +3726,7 @@
       }
 
       el.genConfigBtn.addEventListener('click', async () => {
-        if (!window.sidecar?.agent?.sendMessage) return;
+        if (!hasActiveConversationAgent()) return;
         try {
           await window.sidecar.agent.sendMessage('请分析当前项目的启动命令并帮我生成一份标准的 .vscode/tasks.json，配置好常用开发服务与依赖关系。');
           showToast('已请求 Agent 生成配置');

@@ -95,6 +95,14 @@ test('Sidecar HTTP 服务校验 token、提供 API 与 SSE 实时推送', async 
     });
     assert.equal(badUrlRes.status, 400);
     assert.equal(opened.length, 0);
+
+    // 6. /_sidecar/send-message 缺少 conversationId 时直接返回 400，避免透传空 recipientId
+    const emptyConvRes = await fetch(`${base}/_sidecar/send-message`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': token },
+      body: JSON.stringify({ conversationId: '', message: 'hello' }),
+    });
+    assert.equal(emptyConvRes.status, 400);
   } finally {
     await srv.close();
     await manager.shutdown();

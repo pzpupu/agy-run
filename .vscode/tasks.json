@@ -1,0 +1,56 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "完整自检",
+      "detail": "依次运行全部单元/联动测试与插件严格校验",
+      "dependsOn": [
+        "运行全部测试",
+        "严格校验插件"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "测试监听（Watch）",
+      "detail": "监听源码与测试变动自动重跑 node:test",
+      "type": "shell",
+      "command": "node --test --watch test/*.test.mjs",
+      "isBackground": true,
+      "problemMatcher": [
+        {
+          "pattern": {
+            "regexp": "^$"
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": "tests \\d+",
+            "endsPattern": "duration_ms"
+          }
+        }
+      ]
+    },
+    {
+      "label": "运行全部测试",
+      "detail": "执行全部单元测试与端到端联动测试",
+      "type": "shell",
+      "command": "npm test",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "严格校验插件",
+      "detail": "使用 agy CLI 校验插件清单、Sidecar、MCP、Hooks 与规则",
+      "type": "shell",
+      "command": "npm run validate",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

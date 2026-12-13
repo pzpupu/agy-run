@@ -1,8 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
-  <rect x="14" y="14" width="100" height="100" rx="24" fill="#2563EB"/>
-  <rect x="26" y="28" width="76" height="72" rx="12" fill="#0F172A" fill-opacity="0.28"/>
-  <path d="M40 46L54 58L40 70" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="58" y1="70" x2="72" y2="70" stroke="#93C5FD" stroke-width="6.5" stroke-linecap="round"/>
-  <circle cx="88" cy="84" r="18" fill="#22C55E"/>
-  <polygon points="83,75 97,84 83,93" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="bg" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#272A33"/>
+      <stop offset="100%" stop-color="#111318"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="66" y1="42" x2="100" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ADE80"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <!-- 带内边距与高对比微描边的深色圆角底座，浅/深色主题下在小尺寸标签页依然清晰 -->
+  <rect x="13" y="13" width="102" height="102" rx="26" fill="url(#bg)"/>
+  <rect x="14" y="14" width="100" height="100" rx="25" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2"/>
+  <!-- 左侧命令提示符 > -->
+  <path d="M35 44L55 64L35 84" stroke="#F4F4F5" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 右侧实心启动三角 ▶，寓意「命令即一键运行」 -->
+  <path d="M68 43.5C68 40.3 71.5 38.4 74.2 40.1L96.6 54.6C99.1 56.2 99.1 59.8 96.6 61.4L74.2 75.9C71.5 77.6 68 75.7 68 72.5V43.5Z" transform="translate(0 6)" fill="url(#accent)"/>
 </svg>

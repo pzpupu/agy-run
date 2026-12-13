@@ -37,11 +37,15 @@ export function buildSessionStartOutput(snap) {
     if (item.kind === 'compound') continue;
     const status = item.run?.status;
     if (status === 'starting' || status === 'ready' || status === 'running') {
-      const urlHint = item.run?.detectedUrls?.length ? `, ${item.run.detectedUrls[0]}` : '';
-      active.push(`${item.label} (${status}${urlHint})`);
+      const details = [status];
+      if (item.run?.detectedUrls?.length) details.push(item.run.detectedUrls[0]);
+      if (item.run?.logFile) details.push(`日志: ${item.run.logFile}`);
+      active.push(`${item.label} (${details.join(', ')})`);
     } else if (status === 'failed') {
-      const errHint = item.run?.error ? `: ${item.run.error}` : '';
-      failed.push(`${item.label}${errHint}`);
+      const details = [];
+      if (item.run?.error) details.push(item.run.error);
+      if (item.run?.logFile) details.push(`日志: ${item.run.logFile}`);
+      failed.push(details.length > 0 ? `${item.label} (${details.join(', ')})` : item.label);
     }
   }
 
@@ -49,10 +53,10 @@ export function buildSessionStartOutput(snap) {
     return {};
   }
 
-  const parts = [`[agy-run] 工作区 ${snap.workspaceName}`];
+  const parts = [`[快捷命令] 工作区 ${snap.workspaceName}`];
   if (active.length > 0) parts.push(`运行中服务: ${active.join(', ')}`);
   if (failed.length > 0) parts.push(`最近失败: ${failed.join(', ')}`);
-  parts.push('可使用 agy-run_tasks MCP 工具查看实时日志、重启或停止服务（与右侧 快捷命令 面板共享同一进程，勿重复用 run_command 启动同类服务）。');
+  parts.push('可直接用 read_file 查看上述纯文本日志；请勿再用命令重复启动已运行的同类服务。');
 
   return {
     injectSteps: [

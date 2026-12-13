@@ -19,12 +19,8 @@ const targetDir = process.env.AGY_RUN_PLUGIN_DIR
 const RUNTIME_ENTRIES = [
   'plugin.json',
   'README.md',
-  'mcp_config.json',
   'hooks.json',
   'assets',
-  'skills',
-  'rules',
-  'mcp',
   'sidecars',
   'lib',
   'scripts/session-start.mjs',

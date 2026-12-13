@@ -2,11 +2,11 @@
   "name": "agy-run",
   "displayName": "快捷命令",
   "version": "0.2.0",
-  "description": "Two-way Antigravity Tasks workbench: side-panel UI, shared MCP tools, and SessionStart status awareness for .vscode/tasks.json and .vscode/launch.json.",
+  "description": "Lightweight Antigravity side-panel launcher for .vscode/tasks.json and .vscode/launch.json with zero-noise SessionStart status awareness.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open the VS Code Tasks panel and show currently running services",
-    "Restart the backend service via VS Code Tasks and verify it is ready",
+    "Open the 快捷命令 panel to launch project services",
+    "Inspect the latest failed task logs from 快捷命令",
     "Generate a .vscode/tasks.json for starting this project's services"
   ]
 }

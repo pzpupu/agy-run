@@ -311,6 +311,14 @@
       color: var(--ar-fg);
     }
     .icon-btn:active:not(:disabled) { transform: scale(0.92); }
+    .icon-btn.active {
+      background: var(--ar-accent-bg);
+      color: var(--ar-accent-fg);
+    }
+    .icon-btn.active:hover:not(:disabled) {
+      background: var(--ar-accent-bg-hover);
+      color: var(--ar-accent-fg);
+    }
     .icon-btn.sm { width: 26px; height: 26px; border-radius: 7px; }
 
     /* 触感式运行控制按键（28x28，与左侧状态块视觉对称、边界明确） */
@@ -1200,6 +1208,9 @@
           <button id="stopAllBtn" class="ctrl-btn stop" hidden title="停止当前项目全部运行中服务">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.8"/></svg>
           </button>
+          <button id="syncStatusBtn" class="icon-btn" hidden aria-pressed="false" title="同步当前运行状态到聊天输入框">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+          </button>
           <span id="topSep" class="v-sep" hidden></span>
           <button id="openTasksBtn" class="icon-btn" hidden title="打开 .vscode/tasks.json">
             <svg width="15.5" height="15.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -1323,6 +1334,7 @@
       const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)\.(?:go|ts|tsx|js|jsx|mjs|cjs|py|dart|rs|java|kt|swift|c|cc|cpp|h|css|scss|vue|svelte|json|yaml|yml|toml|sql|sh))(?::(\d+)(?::(\d+))?)?/g;
       const WORKSPACE_BOOT_TIMEOUT_MS = 1500;
       const FETCH_TIMEOUT_MS = 8000;
+      const STATUS_COMMENT_ID = 'agy-run:workspace-status';
 
       const GROUP_DEFS = [
         { kind: 'compound', title: '组合栈' },
@@ -1409,6 +1421,7 @@
         runningToggleBtn: document.getElementById('runningToggleBtn'),
         runningCount: document.getElementById('runningCount'),
         stopAllBtn: document.getElementById('stopAllBtn'),
+        syncStatusBtn: document.getElementById('syncStatusBtn'),
         topSep: document.getElementById('topSep'),
         openTasksBtn: document.getElementById('openTasksBtn'),
         openLaunchBtn: document.getElementById('openLaunchBtn'),
@@ -1715,6 +1728,68 @@
         return count;
       }
 
+      function computeFailedCount() {
+        if (!state.snapshot) return 0;
+        let count = 0;
+        for (const item of state.snapshot.items) {
+          if (item.kind === 'compound') continue;
+          if (getEffectiveStatus(item) === 'failed') count += 1;
+        }
+        return count;
+      }
+
+      /**
+       * 构造当前工作区运行态摘要胶囊（供 addArtifactComment / replaceArtifactComment 同步给对话模型）。
+       */
+      function buildWorkspaceStatusCapsule() {
+        const snap = state.snapshot;
+        if (!snap) return null;
+        const activeLines = [];
+        const failedLines = [];
+        for (const item of snap.items || []) {
+          if (item.kind === 'compound') continue;
+          const st = getEffectiveStatus(item);
+          const urls = item.run?.detectedUrls?.length ? ` (${item.run.detectedUrls.join(', ')})` : '';
+          const logHint = item.run?.logFile ? ` [日志: ${item.run.logFile}]` : '';
+          if (isActive(st)) {
+            activeLines.push(`- ${item.label}: ${st}${urls}${logHint}`);
+          } else if (st === 'failed') {
+            const err = item.run?.error ? ` (${item.run.error})` : '';
+            failedLines.push(`- ${item.label}: failed${err}${logHint}`);
+          }
+        }
+        const sections = [`工作区「${snap.workspaceName}」快捷命令实时状态：`];
+        if (activeLines.length > 0) sections.push(`运行中服务：\n${activeLines.join('\n')}`);
+        if (failedLines.length > 0) sections.push(`最近失败：\n${failedLines.join('\n')}`);
+        if (activeLines.length === 0 && failedLines.length === 0) {
+          sections.push('当前无运行中或失败任务。');
+        }
+        const text = sections.join('\n\n');
+        const configUri = pathToUri(snap.files?.tasksJson || snap.files?.launchJson || state.activeWorkspace || '');
+        const badgeCount = activeLines.length > 0
+          ? `${activeLines.length} 运行中`
+          : failedLines.length > 0
+            ? `${failedLines.length} 失败`
+            : '无活跃任务';
+        return {
+          id: STATUS_COMMENT_ID,
+          uri: configUri,
+          pageTitle: `快捷命令 · ${badgeCount}`,
+          selection: text.slice(0, 4000),
+          comment: `${text}\n\n（如需查看完整输出可直接用 read_file 读取上述日志路径）`,
+          sidecarViewLink: 'sidecar://agy-run/runner/',
+        };
+      }
+
+      function syncAttachedStatusCapsule() {
+        if (!state.attachedCommentIds.has(STATUS_COMMENT_ID)) return;
+        if (!window.sidecar?.ui?.replaceArtifactComment) return;
+        const payload = buildWorkspaceStatusCapsule();
+        if (payload) {
+          window.sidecar.ui.replaceArtifactComment(payload);
+        }
+      }
+
       function getFilteredGroups() {
         const allItems = state.snapshot?.items || [];
         const filtered = allItems.filter((item) => {
@@ -1769,6 +1844,7 @@
         }
 
         const activeCount = computeActiveCount();
+        const failedCount = computeFailedCount();
         if (activeCount === 0 && state.runningOnly) {
           state.runningOnly = false;
         }
@@ -1782,12 +1858,20 @@
         el.stopAllBtn.title = `停止当前项目全部运行中服务 (${activeCount})`;
         syncTabTitle(activeCount);
 
+        const canSyncStatus = Boolean(window.sidecar?.conversationId && window.sidecar?.ui?.addArtifactComment);
+        const statusAttached = state.attachedCommentIds.has(STATUS_COMMENT_ID);
+        const showSyncBtn = canSyncStatus && (activeCount > 0 || failedCount > 0 || statusAttached);
+        el.syncStatusBtn.hidden = !showSyncBtn;
+        el.syncStatusBtn.classList.toggle('active', statusAttached);
+        el.syncStatusBtn.setAttribute('aria-pressed', String(statusAttached));
+        el.syncStatusBtn.title = statusAttached ? '已同步状态到输入框（点击移除）' : '同步当前运行状态到聊天输入框';
+
         const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
         el.openTasksBtn.hidden = !(canOpenPane && snap?.files?.tasksJson);
         el.openTasksBtn.dataset.path = snap?.files?.tasksJson || '';
         el.openLaunchBtn.hidden = !(canOpenPane && snap?.files?.launchJson);
         el.openLaunchBtn.dataset.path = snap?.files?.launchJson || '';
-        el.topSep.hidden = activeCount === 0;
+        el.topSep.hidden = activeCount === 0 && !showSyncBtn;
       }
 
       function renderFilterBar() {
@@ -2662,6 +2746,7 @@
           if (payload.workspaceFolder === state.activeWorkspace) {
             state.snapshot = payload;
             renderAll();
+            syncAttachedStatusCapsule();
           }
           return;
         }
@@ -2676,6 +2761,7 @@
             item.run = payload.run;
             renderHeader();
             patchTaskCardInPlace(item);
+            syncAttachedStatusCapsule();
             if (state.selectedId === payload.id || state.parentCompoundId === payload.id) {
               renderDrawerHeader();
             }
@@ -2798,6 +2884,23 @@
         }
       });
 
+      el.syncStatusBtn.addEventListener('click', () => {
+        if (!window.sidecar?.ui?.addArtifactComment) return;
+        if (state.attachedCommentIds.has(STATUS_COMMENT_ID)) {
+          window.sidecar.ui.removeArtifactComment?.(STATUS_COMMENT_ID);
+          state.attachedCommentIds.delete(STATUS_COMMENT_ID);
+          renderHeader();
+          showToast('已移除状态同步');
+          return;
+        }
+        const payload = buildWorkspaceStatusCapsule();
+        if (!payload) return;
+        window.sidecar.ui.addArtifactComment(payload);
+        state.attachedCommentIds.add(STATUS_COMMENT_ID);
+        renderHeader();
+        showToast('已同步运行状态到输入框');
+      });
+
       el.drawerMemberSelect.addEventListener('change', () => {
         const nextId = el.drawerMemberSelect.value;
         if (nextId) {
@@ -2905,10 +3008,11 @@
         const snippet = selected || stripped;
         const urls = item.run?.detectedUrls?.length ? `，URL: ${item.run.detectedUrls.join(', ')}` : '';
         const errPart = item.run?.error ? `（${item.run.error}）` : '';
+        const logPart = item.run?.logFile ? `，日志文件: ${item.run.logFile}` : '';
         return {
           snippet,
           usedSelection: Boolean(selected),
-          summary: `VS Code 任务「${item.label}」(${item.id}) 状态: ${getEffectiveStatus(item)}${errPart}${urls}`,
+          summary: `VS Code 任务「${item.label}」(${item.id}) 状态: ${getEffectiveStatus(item)}${errPart}${urls}${logPart}`,
         };
       }
 
@@ -2968,7 +3072,7 @@
         const item = getSelectedItem();
         if (!item || !window.sidecar?.agent?.startConversation) return;
         const { snippet, summary } = buildTaskContextPayload(item, 80);
-        const msg = `${summary}。请排查问题根因；修改代码后可直接调用 agy-run_tasks 的 restart_task("${item.id}") 重启验证。\n\n\`\`\`text\n${snippet}\n\`\`\``;
+        const msg = `${summary}。请排查问题根因并给出修复方案：\n\n\`\`\`text\n${snippet}\n\`\`\``;
         try {
           await window.sidecar.agent.startConversation(msg, `排查 ${item.label}`);
           showToast('已新建独立排查对话');
@@ -2980,6 +3084,7 @@
       if (window.sidecar?.ui?.onArtifactCommentRemoved) {
         window.sidecar.ui.onArtifactCommentRemoved((removedId) => {
           if (state.attachedCommentIds.delete(removedId)) {
+            renderHeader();
             renderDrawerHeader();
           }
         });

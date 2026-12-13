@@ -7,7 +7,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProcessManager } from '../../lib/process-manager.mjs';
-import { clearRuntimeInfo, writeRuntimeInfo } from '../../lib/runtime-bridge.mjs';
+import { clearRuntimeInfo, resolveLogDir, writeRuntimeInfo } from '../../lib/runtime-bridge.mjs';
 import { startSidecarServer } from '../../lib/server.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
   process.exit(1);
 }
 
-const manager = new ProcessManager();
+const manager = new ProcessManager({ logDir: resolveLogDir() });
 const token = process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '';
 const { port: boundPort, close } = await startSidecarServer({
   manager,

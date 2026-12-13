@@ -43,7 +43,7 @@
     },
     {
       "label": "严格校验插件",
-      "detail": "使用 agy CLI 校验插件清单、Sidecar、MCP、Hooks 与规则",
+      "detail": "使用 agy CLI 校验插件清单、Sidecar 与 Hooks",
       "type": "shell",
       "command": "npm run validate",
       "group": {

@@ -130,7 +130,7 @@ test('installPlugin、runDoctor 与 uninstallPlugin 具备自毁防护、软链�
 test('npm 分发配置完备且拒绝从 npx/node_modules 临时目录创建 --link 软链', () => {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.private, undefined);
-  assert.equal(pkg.bin?.['agy-run'], './scripts/install.mjs');
+  assert.equal(pkg.bin?.['agy-run'], 'scripts/install.mjs');
   assert.equal(pkg.publishConfig?.access, 'public');
   assert.ok(Array.isArray(pkg.files));
   for (const entry of RUNTIME_ENTRIES) {

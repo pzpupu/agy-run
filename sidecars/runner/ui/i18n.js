@@ -1,3 +1,4 @@
+(() => {
 /**
  * 面板轻量国际化模块（零依赖，支持 en 与 zh-CN）。
  * 语言选择优先级：URL 查询参数 `?lang=en|zh-CN` > 浏览器 `navigator.language`（`zh*` -> `zh-CN`，其余 -> `en`）。
@@ -293,8 +294,12 @@ const MESSAGES = {
  * @param {string} [navLang=''] 浏览器语言标识
  * @returns {'en' | 'zh-CN'}
  */
-export function detectLocale(
-  search = typeof window !== 'undefined' ? window.location.search : '',
+function detectLocale(
+  search = typeof window !== 'undefined'
+    ? (typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' && window.__ANTIGRAVITY_SIDECAR_SEARCH__
+      ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+      : (window.location.search || ''))
+    : '',
   navLang = typeof navigator !== 'undefined' ? (navigator.language || '') : ''
 ) {
   try {
@@ -314,7 +319,7 @@ export function detectLocale(
  * @param {'en' | 'zh-CN'} [locale='en']
  * @returns {(key: string, vars?: Record<string, string | number>) => string}
  */
-export function createTranslator(locale = 'en') {
+function createTranslator(locale = 'en') {
   const dict = MESSAGES[locale] || MESSAGES.en;
   return function t(key, vars) {
     const template = dict[key] ?? MESSAGES.en[key] ?? key;
@@ -322,3 +327,6 @@ export function createTranslator(locale = 'en') {
     return template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : `{${k}}`));
   };
 }
+
+globalThis.__agyRunI18n = { detectLocale, createTranslator };
+})();

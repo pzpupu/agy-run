@@ -146,14 +146,14 @@ node scripts/install.mjs install --link
 | 模块 | 路径 | 职责 |
 | :--- | :--- | :--- |
 | **插件清单** | [`plugin.json`](plugin.json) | 符合官方规范的插件元数据，通过 `agy plugin validate --strict` 零警告校验 |
-| **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | 仅绑定 `127.0.0.1` 的 HTTP + SSE 服务与零构建原生 ES 模块前端（`index.html`、`styles.css`、`i18n.mjs`、`view-model.mjs`、`app.mjs`） |
+| **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | 仅绑定 `127.0.0.1` 的 HTTP + SSE 服务与零构建模块化前端（`index.html`、`styles.css`、`i18n.js`、`view-model.js`、`app.js`） |
 | **核心引擎** | [`lib/`](lib/) | JSONC 解析、VS Code 配置编译、PGID 进程编排、外部进程发现与运行时状态桥接 |
 | **启动钩子** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` 按需状态注入（空闲工作区返回 `{}`） |
 | **生命周期 CLI** | [`scripts/install.mjs`](scripts/install.mjs) | 跨平台安装、软链接开发模式、按需更新、`doctor` 自检与身份校验卸载 |
 
 ## 安全与隐私
 
-`agy-run` 100% 本地运行：零运行期依赖、零遥测上报、仅监听 `127.0.0.1`、恒定时间 `X-Sidecar-Token` 鉴权、严格 `script-src 'self'` CSP 与零 `innerHTML` 渲染、`0600` 运行时与日志权限、工作区软链越界校验，以及外部进程停止前的祖先链 + `lstart` + `cwd` + 命令多重核验。完整安全模型与漏洞披露方式详见 [SECURITY.md](SECURITY.md)。
+`agy-run` 100% 本地运行：零运行期依赖、零遥测上报、仅监听 `127.0.0.1`、恒定时间 `X-Sidecar-Token` 鉴权、子帧隔离与零 `innerHTML` 渲染、`0600` 运行时与日志权限、工作区软链越界校验，以及外部进程停止前的祖先链 + `lstart` + `cwd` + 命令多重核验。完整安全模型与漏洞披露方式详见 [SECURITY.md](SECURITY.md)。
 
 ## 本地开发与测试
 

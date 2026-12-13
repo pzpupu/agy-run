@@ -1,31 +1,32 @@
+(() => {
 /**
  * 面板纯逻辑视图模型（无 DOM 依赖，可直接在 Node 环境下执行单元测试）。
  * 职责：负责活跃任务置顶分组排序、状态聚合、标签页标题、运行态胶囊组装及命令路径折叠。
  */
 
-export const ANSI_STRIP_REGEX = /\u001B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
-export const STATUS_COMMENT_ID = 'agy-run:workspace-status';
+const ANSI_STRIP_REGEX = /\u001B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
+const STATUS_COMMENT_ID = 'agy-run:workspace-status';
 
-export const GROUP_KINDS = [
+const GROUP_KINDS = [
   { kind: 'compound', titleKey: 'groupCompound' },
   { kind: 'service', titleKey: 'groupService' },
   { kind: 'task', titleKey: 'groupTask' },
   { kind: 'unmanaged', titleKey: 'groupUnmanaged' },
 ];
 
-export const KIND_ORDER = new Map(GROUP_KINDS.map((g, idx) => [g.kind, idx]));
+const KIND_ORDER = new Map(GROUP_KINDS.map((g, idx) => [g.kind, idx]));
 
 /**
  * 剥离文本中的 ANSI 控制序列。
  */
-export function stripAnsi(text) {
+function stripAnsi(text) {
   return String(text ?? '').replace(ANSI_STRIP_REGEX, '');
 }
 
 /**
  * 将 file:// URI 转换为本地文件路径（兼容 Windows 盘符）。
  */
-export function uriToPath(uri) {
+function uriToPath(uri) {
   if (!uri) return '';
   if (!uri.startsWith('file://')) return uri;
   try {
@@ -40,7 +41,7 @@ export function uriToPath(uri) {
 /**
  * 将本地路径转换为标准 file:// URI。
  */
-export function pathToUri(p) {
+function pathToUri(p) {
   if (!p) return '';
   if (p.startsWith('file://')) return p;
   const normalized = p.replace(/\\/g, '/');
@@ -51,14 +52,14 @@ export function pathToUri(p) {
 /**
  * 判断运行态是否处于活跃状态。
  */
-export function isActive(status) {
+function isActive(status) {
   return status === 'starting' || status === 'ready' || status === 'running' || status === 'stopping';
 }
 
 /**
  * 提取任务有效状态（open-url 类配置优先反映其后台 preLaunchTask 状态）。
  */
-export function getEffectiveStatus(item) {
+function getEffectiveStatus(item) {
   if (!item) return 'idle';
   return item.run?.linkedTask ? item.run.linkedTask.status : (item.run?.status || 'idle');
 }
@@ -66,7 +67,7 @@ export function getEffectiveStatus(item) {
 /**
  * 格式化运行时长。
  */
-export function formatDuration(startedAt, endedAt, now = Date.now()) {
+function formatDuration(startedAt, endedAt, now = Date.now()) {
   if (!startedAt) return '';
   const ms = Math.max(0, (endedAt || now) - startedAt);
   const sec = Math.floor(ms / 1000);
@@ -80,7 +81,7 @@ export function formatDuration(startedAt, endedAt, now = Date.now()) {
  * 自动折叠命令行开头的冗长绝对可执行路径（如 /Users/.../bin/node -> node），
  * 保留项目内相对脚本路径（如 ./scripts/dev.sh），提升卡片副标题可读性。
  */
-export function compactCommandPreview(cmd, relativeCwd, activeWorkspace = '') {
+function compactCommandPreview(cmd, relativeCwd, activeWorkspace = '') {
   const raw = String(cmd || '').trim();
   let shortened = raw
     .replace(/^"((?:\/|[A-Za-z]:\\)[^"]+[\\/])([^\\/"]+)"(?=\s|$)/, '$2')
@@ -103,7 +104,7 @@ export function compactCommandPreview(cmd, relativeCwd, activeWorkspace = '') {
 /**
  * 判断 Sidecar 宿主对象是否已绑定有效对话且支持向当前对话发消息。
  */
-export function hasActiveConversationAgent(sidecarObj) {
+function hasActiveConversationAgent(sidecarObj) {
   return Boolean(
     typeof sidecarObj?.conversationId === 'string' &&
     sidecarObj.conversationId.trim() &&
@@ -114,7 +115,7 @@ export function hasActiveConversationAgent(sidecarObj) {
 /**
  * 将工作区中未配置的其他活跃进程适配为统一任务卡片结构。
  */
-export function getUnmanagedViewItems(snapshot) {
+function getUnmanagedViewItems(snapshot) {
   const list = snapshot?.unmanaged || [];
   return list.map((ext) => ({
     id: ext.id,
@@ -145,7 +146,7 @@ export function getUnmanagedViewItems(snapshot) {
 /**
  * 合并已配置任务与未配置活跃进程视图项。
  */
-export function getAllViewItems(snapshot) {
+function getAllViewItems(snapshot) {
   return [...(snapshot?.items || []), ...getUnmanagedViewItems(snapshot)];
 }
 
@@ -155,7 +156,7 @@ export function getAllViewItems(snapshot) {
  * - unmanagedActive: 未配置的其他活跃进程数；
  * - totalActive: 总活跃数（驱动顶栏计数与标签页标题）。
  */
-export function computeStatusSummary(snapshot) {
+function computeStatusSummary(snapshot) {
   const summary = { configuredActive: 0, unmanagedActive: 0, totalActive: 0 };
   if (!snapshot) return summary;
   for (const item of snapshot.items || []) {
@@ -174,7 +175,7 @@ export function computeStatusSummary(snapshot) {
  * - 有活跃任务时统一显示 `agy-run(n)`（英文）或 `快捷命令(n)`（中文）；
  * - 全部空闲时英文返回 null 沿用 sidecar.json 默认值，中文返回 `快捷命令` 保持一致。
  */
-export function formatTabTitle(summary, locale, t) {
+function formatTabTitle(summary, locale, t) {
   if (summary.totalActive > 0) {
     return t('tabTitleActive', { count: summary.totalActive });
   }
@@ -187,7 +188,7 @@ export function formatTabTitle(summary, locale, t) {
  * - 前端刚触发 start / restart 尚未落定（避免重启经历 stopped 瞬间闪回下方再跳回）；
  * - 所属父组合栈正在 restart 时，其成员在切换瞬间同样保持置顶。
  */
-export function isPrioritizedActive(item, snapshot, pendingActions) {
+function isPrioritizedActive(item, snapshot, pendingActions) {
   if (!item) return false;
   if (isActive(getEffectiveStatus(item))) return true;
   const pending = pendingActions?.get(item.id);
@@ -207,7 +208,7 @@ export function isPrioritizedActive(item, snapshot, pendingActions) {
 /**
  * 按当前筛选条件生成展示分组，并将已启动项优先置顶。
  */
-export function getFilteredGroups({ snapshot, filterKind = 'all', runningOnly = false, pendingActions, t }) {
+function getFilteredGroups({ snapshot, filterKind = 'all', runningOnly = false, pendingActions, t }) {
   const allItems = getAllViewItems(snapshot);
   const filtered = allItems.filter((item) => {
     if (runningOnly && !isPrioritizedActive(item, snapshot, pendingActions)) return false;
@@ -257,11 +258,11 @@ export function getFilteredGroups({ snapshot, filterKind = 'all', runningOnly = 
 /**
  * 计算当前列表布局指纹，用于判断是否需要触发布局重排与 FLIP 动画。
  */
-export function computeGroupsLayoutKey(groups) {
+function computeGroupsLayoutKey(groups) {
   return groups.map((g) => `${g.key}:${g.items.map((i) => i.id).join(',')}`).join('|');
 }
 
-export function formatCompactServiceTag(label, urls) {
+function formatCompactServiceTag(label, urls) {
   const shortName = String(label || '').trim().slice(0, 18);
   const portMatch = Array.isArray(urls) && urls[0] ? /:(\d+)(?:\/|$)/.exec(urls[0]) : null;
   if (portMatch && !shortName.includes(`:${portMatch[1]}`)) {
@@ -273,7 +274,7 @@ export function formatCompactServiceTag(label, urls) {
 /**
  * 构造当前工作区运行态摘要胶囊（涵盖已配置任务与其他活跃进程）。
  */
-export function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
+function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
   if (!snapshot) return null;
   const activeLines = [];
   const failedLines = [];
@@ -338,7 +339,7 @@ export function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
   };
 }
 
-export function formatSignalDuration(item, t, now = Date.now()) {
+function formatSignalDuration(item, t, now = Date.now()) {
   const dur = formatDuration(item.run?.startedAt, null, now);
   if (item.run?.external) {
     return dur ? t('statusExternalDur', { dur }) : t('statusExternal');
@@ -346,7 +347,7 @@ export function formatSignalDuration(item, t, now = Date.now()) {
   return dur;
 }
 
-export function buildTaskSignal(item, effectiveStatus, t, now = Date.now()) {
+function buildTaskSignal(item, effectiveStatus, t, now = Date.now()) {
   const run = item.run || {};
   if (effectiveStatus === 'starting') return { text: t('statusStarting'), cls: 'warn' };
   if (effectiveStatus === 'stopping') return { text: t('statusStopping'), cls: 'warn' };
@@ -362,3 +363,30 @@ export function buildTaskSignal(item, effectiveStatus, t, now = Date.now()) {
   }
   return null;
 }
+
+globalThis.__agyRunViewModel = {
+  ANSI_STRIP_REGEX,
+  STATUS_COMMENT_ID,
+  GROUP_KINDS,
+  KIND_ORDER,
+  stripAnsi,
+  uriToPath,
+  pathToUri,
+  isActive,
+  getEffectiveStatus,
+  formatDuration,
+  compactCommandPreview,
+  hasActiveConversationAgent,
+  getUnmanagedViewItems,
+  getAllViewItems,
+  computeStatusSummary,
+  formatTabTitle,
+  isPrioritizedActive,
+  getFilteredGroups,
+  computeGroupsLayoutKey,
+  formatCompactServiceTag,
+  buildWorkspaceStatusCapsule,
+  formatSignalDuration,
+  buildTaskSignal,
+};
+})();

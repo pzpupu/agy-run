@@ -11,7 +11,7 @@
    - Static UI assets are served from an explicit filename allowlist (zero arbitrary file serving).
 
 2. **Browser & XSS hardening**
-   - HTML responses include `Content-Security-Policy: default-src 'self'; script-src 'self'; ...`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
+   - Responses include `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, and `index.html` sets `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'">` (aligned with Antigravity's built-in sidecars so host `SafeContentFrame`/`plugin:` bootstrap injection works seamlessly).
    - The UI contains zero inline `<script>` blocks, zero `eval`/`Function`, and zero `innerHTML` writes (all DOM updates use `document.createElement` and `textContent`).
 
 3. **Environment & file isolation**

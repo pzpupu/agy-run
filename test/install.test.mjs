@@ -70,7 +70,7 @@ test('installPlugin、runDoctor 与 uninstallPlugin 具备自毁防护、软链�
     assert.equal(existsSync(join(copyTarget, 'LICENSE')), true);
     assert.equal(existsSync(join(copyTarget, 'README.md')), true);
     assert.equal(existsSync(join(copyTarget, 'README.zh-CN.md')), true);
-    assert.equal(existsSync(join(copyTarget, 'sidecars/runner/ui/app.mjs')), true);
+    assert.equal(existsSync(join(copyTarget, 'sidecars/runner/ui/app.js')), true);
     assert.equal(existsSync(join(copyTarget, 'scripts/install.mjs')), true);
     assert.equal(existsSync(join(copyTarget, 'test')), false);
     assert.equal(existsSync(join(copyTarget, '.git')), false);

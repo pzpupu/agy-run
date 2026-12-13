@@ -1,13 +1,14 @@
+(() => {
 /**
- * agy-run Sidecar 面板前端控制器（原生 ES Module，零构建、零第三方依赖）。
+ * agy-run Sidecar 面板前端控制器（经典浏览器脚本，零构建、零第三方依赖）。
  * 职责：
  * 1. 维护工作区切换、SSE 实时事件订阅与可见性连接治理；
  * 2. 驱动任务分组列表渲染、置顶重排 FLIP 动画、38px 控制台抽屉与 ANSI 源码跳转；
  * 3. 与 Antigravity 宿主联动（自动同步状态胶囊、标签页标题、打开配置与对话上下文推送）。
  */
 
-import { createTranslator, detectLocale } from './i18n.mjs';
-import {
+const { createTranslator, detectLocale } = globalThis.__agyRunI18n;
+const {
   buildTaskSignal,
   buildWorkspaceStatusCapsule,
   compactCommandPreview,
@@ -25,7 +26,13 @@ import {
   STATUS_COMMENT_ID,
   stripAnsi,
   uriToPath,
-} from './view-model.mjs';
+} = globalThis.__agyRunViewModel;
+
+function getBootstrapSearch() {
+  return typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' && window.__ANTIGRAVITY_SIDECAR_SEARCH__
+    ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+    : (window.location.search || '');
+}
 
 const locale = detectLocale();
 const t = createTranslator(locale);
@@ -2156,7 +2163,7 @@ window.addEventListener('focus', () => {
 });
 
 async function fallbackDiscoverWorkspace({ force = false } = {}) {
-  const queryWs = new URLSearchParams(window.location.search).get('workspace');
+  const queryWs = new URLSearchParams(getBootstrapSearch()).get('workspace');
   if (queryWs) {
     await loadWorkspace(queryWs);
     return;
@@ -2197,7 +2204,7 @@ function applyWorkspaceUris(uris) {
   state.workspaceUris = clean;
   const paths = clean.map(uriToPath).filter(Boolean);
   if (paths.length === 0) {
-    const queryWs = new URLSearchParams(window.location.search).get('workspace');
+    const queryWs = new URLSearchParams(getBootstrapSearch()).get('workspace');
     if (queryWs) {
       if (state.activeWorkspace !== queryWs || (!state.snapshot && state.loadingWorkspace !== queryWs)) {
         void loadWorkspace(queryWs);
@@ -2237,9 +2244,10 @@ async function bootstrap() {
     }
   } else {
     state.bootSettled = true;
-    const queryWs = new URLSearchParams(window.location.search).get('workspace');
+    const queryWs = new URLSearchParams(getBootstrapSearch()).get('workspace');
     applyWorkspaceUris(queryWs ? [queryWs] : []);
   }
 }
 
 void bootstrap();
+})();

@@ -146,14 +146,14 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | Component | Path | Role |
 | :--- | :--- | :--- |
 | **Plugin Manifest** | [`plugin.json`](plugin.json) | Official Antigravity metadata passing `agy plugin validate --strict` |
-| **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build ES module UI (`index.html`, `styles.css`, `i18n.mjs`, `view-model.mjs`, `app.mjs`) |
+| **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build modular UI (`index.html`, `styles.css`, `i18n.js`, `view-model.js`, `app.js`) |
 | **Core Engine** | [`lib/`](lib/) | JSONC parser, VS Code config compiler, PGID process manager, external process discovery, runtime bridge |
 | **Session Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` status injection (zero output when idle) |
 | **Installer CLI** | [`scripts/install.mjs`](scripts/install.mjs) | Cross-platform install, symlink dev mode, manual update, `doctor`, and safe uninstall |
 
 ## Security & Privacy
 
-`agy-run` runs 100% locally with zero runtime dependencies, zero telemetry, loopback-only `127.0.0.1` binding, constant-time `X-Sidecar-Token` verification, strict `script-src 'self'` CSP, zero `innerHTML`, `0600` runtime/log files, symlink-checked file resolution, and multi-factor verification before terminating external processes. See [SECURITY.md](SECURITY.md) for the full security model and vulnerability reporting policy.
+`agy-run` runs 100% locally with zero runtime dependencies, zero telemetry, loopback-only `127.0.0.1` binding, constant-time `X-Sidecar-Token` verification, frame-isolated zero-`innerHTML` UI, `0600` runtime/log files, symlink-checked file resolution, and multi-factor verification before terminating external processes. See [SECURITY.md](SECURITY.md) for the full security model and vulnerability reporting policy.
 
 ## Development
 

@@ -1,7 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTranslator, detectLocale } from '../sidecars/runner/ui/i18n.mjs';
-import {
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInThisContext } from 'node:vm';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const uiDir = resolve(__dirname, '../sidecars/runner/ui');
+
+function loadBrowserUiHelpers() {
+  try {
+    runInThisContext(readFileSync(resolve(uiDir, 'i18n.js'), 'utf8'), { filename: 'i18n.js' });
+    runInThisContext(readFileSync(resolve(uiDir, 'view-model.js'), 'utf8'), { filename: 'view-model.js' });
+    return {
+      ...globalThis.__agyRunI18n,
+      ...globalThis.__agyRunViewModel,
+    };
+  } finally {
+    delete globalThis.__agyRunI18n;
+    delete globalThis.__agyRunViewModel;
+  }
+}
+
+const {
+  createTranslator,
+  detectLocale,
   buildWorkspaceStatusCapsule,
   compactCommandPreview,
   computeGroupsLayoutKey,
@@ -10,7 +33,7 @@ import {
   getFilteredGroups,
   hasActiveConversationAgent,
   isPrioritizedActive,
-} from '../sidecars/runner/ui/view-model.mjs';
+} = loadBrowserUiHelpers();
 
 test('i18n 自动语言探测与标题格式遵循中英文规则', () => {
   assert.equal(detectLocale('?lang=en', 'zh-CN'), 'en');

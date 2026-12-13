@@ -37,5 +37,5 @@ UI edits in `sidecars/runner/ui/*` take effect immediately on panel refresh (`Ca
 - [ ] `npm test` passes with no failures.
 - [ ] `npm run validate` passes with zero errors and zero warnings (if `agy` CLI is available locally).
 - [ ] New behavior includes focused tests in `test/*.test.mjs`.
-- [ ] User-facing UI changes include both `en` and `zh-CN` strings in `sidecars/runner/ui/i18n.mjs` and are verified in Light and Dark themes.
+- [ ] User-facing UI changes include both `en` and `zh-CN` strings in `sidecars/runner/ui/i18n.js` and are verified in Light and Dark themes.
 - [ ] Documentation (`README.md`, `README.zh-CN.md`, `CHANGELOG.md`, or `SECURITY.md`) is updated when public behavior or contracts change.

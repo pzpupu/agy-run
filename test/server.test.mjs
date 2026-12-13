@@ -41,24 +41,26 @@ test('Sidecar HTTP 服务校验 token、提供 API 与 SSE 实时推送', async 
   const base = `http://127.0.0.1:${srv.port}`;
 
   try {
-    // 1. 静态页面与白名单前端模块可访问，并附带 CSP 与安全响应头
+    // 1. 静态页面与根相对白名单前端脚本可访问，不发送会拦截宿主 SafeContentFrame 的 HTTP CSP 头
     const htmlRes = await fetch(`${base}/`);
     assert.equal(htmlRes.status, 200);
-    assert.match(htmlRes.headers.get('content-security-policy') || '', /script-src 'self'/);
+    assert.equal(htmlRes.headers.get('content-security-policy'), null);
     assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(htmlRes.headers.get('referrer-policy'), 'no-referrer');
-    assert.match(await htmlRes.text(), /agy-run/);
+    const htmlBody = await htmlRes.text();
+    assert.match(htmlBody, /agy-run/);
+    assert.match(htmlBody, /frame-src 'none'; child-src 'none'/);
 
-    const cssRes = await fetch(`${base}/ui/styles.css`);
+    const cssRes = await fetch(`${base}/styles.css`);
     assert.equal(cssRes.status, 200);
     assert.match(cssRes.headers.get('content-type') || '', /text\/css/);
 
-    const appJsRes = await fetch(`${base}/ui/app.mjs`);
+    const appJsRes = await fetch(`${base}/app.js`);
     assert.equal(appJsRes.status, 200);
     assert.match(appJsRes.headers.get('content-type') || '', /application\/javascript/);
 
-    // 非白名单静态路径必须被鉴权/404拦截，禁止路径穿越
-    const traversalRes = await fetch(`${base}/ui/../main.mjs`, {
+    // 非白名单静态路径必须被拦截，禁止路径穿越
+    const traversalRes = await fetch(`${base}/../main.mjs`, {
       headers: { 'X-Sidecar-Token': token },
     });
     assert.equal(traversalRes.status, 404);

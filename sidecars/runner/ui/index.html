@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'" />
   <title>agy-run</title>
-  <link rel="stylesheet" href="./ui/styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
   <script src="/preload.js"></script>
 </head>
 <body>
@@ -148,6 +149,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./ui/app.mjs"></script>
+  <script src="/i18n.js"></script>
+  <script src="/view-model.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

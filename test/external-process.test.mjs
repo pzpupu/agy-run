@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  buildPortableTaskCommand,
+  discoverWorkspaceExternalState,
+  isIgnoredUnmanagedCommand,
   matchCommandTokens,
   matchSimpleGlob,
   normalizeCommandTokens,
@@ -14,6 +17,7 @@ import {
 } from '../lib/external-process.mjs';
 import { ProcessManager } from '../lib/process-manager.mjs';
 import { startSidecarServer } from '../lib/server.mjs';
+import { appendTaskToWorkspace, loadWorkspaceConfig } from '../lib/vscode-config.mjs';
 import { buildSessionStartOutput } from '../scripts/session-start.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -296,6 +300,248 @@ test('真实外部进程端到端同步：自动发现同目录服务与监听�
     assert.ok(restartBody.logs.some((l) => l.text.includes('MINI_READY')));
   } finally {
     for (const c of extHandles) {
+      if (c.exitCode === null) {
+        try { c.kill('SIGKILL'); } catch {}
+      }
+    }
+    await srv.close();
+    await manager.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('appendTaskToWorkspace 保留已有 JSONC 注释、防重名并正确格式化子目录 cwd', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-save-'));
+  mkdirSync(join(dir, '.vscode'), { recursive: true });
+  const tasksPath = join(dir, '.vscode/tasks.json');
+  writeFileSync(tasksPath, `{
+  // 顶层注释必须保留
+  "version": "2.0.0",
+  "tasks": [
+    /* 块注释必须保留 */
+    {
+      "label": "api",
+      "type": "shell",
+      "command": "go run ."
+    } // 行尾注释也必须保留
+  ]
+}
+`);
+
+  try {
+    const r1 = appendTaskToWorkspace(dir, {
+      label: 'api',
+      command: 'node ./server.mjs',
+      relativeCwd: 'sub/app',
+      isBackground: true,
+    });
+    assert.equal(r1.task.label, 'api #2');
+    assert.equal(r1.task.options.cwd, '${workspaceFolder}/sub/app');
+
+    const raw = readFileSync(tasksPath, 'utf8');
+    assert.match(raw, /\/\/ 顶层注释必须保留/);
+    assert.match(raw, /\/\* 块注释必须保留 \*\//);
+    assert.match(raw, /\/\/ 行尾注释也必须保留/);
+
+    const loaded = loadWorkspaceConfig(dir, process.env);
+    assert.equal(loaded.warnings.length, 0);
+    assert.equal(loaded.items.length, 2);
+    assert.equal(loaded.items[1].label, 'api #2');
+    assert.equal(loaded.items[1].relativeCwd, 'sub/app');
+
+    // 验证对无显式 label 的 type="npm" 隐式标签 ("npm: dev") 也能去重不碰撞
+    writeFileSync(tasksPath, JSON.stringify({
+      version: '2.0.0',
+      tasks: [{ type: 'npm', script: 'dev' }],
+    }, null, 2));
+    const r2 = appendTaskToWorkspace(dir, { label: 'npm: dev', command: 'npm run dev', relativeCwd: '.' });
+    assert.equal(r2.task.label, 'npm: dev #2');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverWorkspaceExternalState 过滤系统/IDE 噪声、拒绝跨 Agent/Shell 误攀爬并支持本地便携命令', async () => {
+  assert.equal(isIgnoredUnmanagedCommand('/bin/zsh -l'), true);
+  assert.equal(isIgnoredUnmanagedCommand('/Users/roc/go/bin/gopls serve'), true);
+  assert.equal(isIgnoredUnmanagedCommand('node /Users/roc/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs'), true);
+  assert.equal(isIgnoredUnmanagedCommand('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --remote-debugging-port=9222'), true);
+  assert.equal(isIgnoredUnmanagedCommand('/Applications/Visual Studio Code.app/Contents/MacOS/Electron --ms-enable-electron-run-as-node'), true);
+  assert.equal(isIgnoredUnmanagedCommand('npm run preview'), false);
+
+  const ws = '/tmp/demo-ws';
+  const result = await discoverWorkspaceExternalState({
+    workspaceFolder: ws,
+    items: [],
+    ownedPids: [500],
+    selfPid: 999999,
+    listProcesses: async () => [
+      // 合法的 npm -> sh -c -> vite 归并
+      { pid: 100, ppid: 1, pgid: 100, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: '/opt/homebrew/bin/npm run preview' },
+      { pid: 101, ppid: 100, pgid: 100, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'sh -c vite preview' },
+      { pid: 102, ppid: 101, pgid: 100, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: '/usr/local/bin/node /tmp/demo-ws/node_modules/.bin/vite preview' },
+      // 不可跨过被忽略的 claude 攀爬到外层 npx（应锚定在子进程 402 而非 400）
+      { pid: 400, ppid: 1, pgid: 400, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'npx @anthropic-ai/claude-code' },
+      { pid: 401, ppid: 400, pgid: 400, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'claude' },
+      { pid: 402, ppid: 401, pgid: 400, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'node dev-mock.mjs' },
+      // 重挂到 PID 1 但仍属自管 PGID 500 的孙子进程应被排除
+      { pid: 505, ppid: 1, pgid: 500, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'node reparented.mjs' },
+      // 应被忽略的 LSP 与外部工作区进程
+      { pid: 200, ppid: 1, pgid: 200, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'gopls serve' },
+      { pid: 300, ppid: 1, pgid: 300, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'node /other/project/server.mjs' },
+    ],
+    listListening: async () => new Map([
+      [102, ['http://127.0.0.1:4173']],
+      [402, ['http://127.0.0.1:4180']],
+      [505, ['http://127.0.0.1:4190']],
+      [200, ['http://127.0.0.1:4174']],
+      [300, ['http://127.0.0.1:4175']],
+    ]),
+    resolveCwds: async () => new Map([
+      [100, ws],
+      [102, ws],
+      [400, ws],
+      [402, ws],
+      [505, ws],
+      [200, ws],
+      [300, '/other/project'],
+    ]),
+  });
+
+  assert.equal(result.unmanaged.length, 2);
+  const byPid = new Map(result.unmanaged.map((u) => [u.pid, u]));
+  assert.equal(byPid.get(100)?.label, 'npm: preview');
+  assert.equal(byPid.get(100)?.compactCommand, 'npm run preview');
+  assert.deepEqual(byPid.get(100)?.detectedUrls, ['http://127.0.0.1:4173']);
+  // 必须锚定在 402 而非外层 npx (400)，且不含自管 PGID 孙子进程 505
+  assert.ok(byPid.has(402));
+  assert.equal(byPid.has(400), false);
+  assert.equal(byPid.has(505), false);
+
+  // 本地 venv / 大小写敏感二进制路径与含 $ 路径的安全转义
+  assert.equal(
+    buildPortableTaskCommand('/tmp/demo-ws/.venv/bin/uvicorn main:app', '/tmp/demo-ws', '/tmp/demo-ws'),
+    './.venv/bin/uvicorn main:app'
+  );
+  assert.equal(
+    buildPortableTaskCommand('/tmp/demo-ws/bin/MyServer --file /tmp/demo-ws/routes/$id.tsx', '/tmp/demo-ws/sub', '/tmp/demo-ws'),
+    '"${workspaceFolder}/bin/MyServer" --file "${workspaceFolder}/routes/\\$id.tsx"'
+  );
+});
+
+test('工作区未配置的其他活跃进程端到端：自动发现、计入活跃数、stop-all 不误停、一键写入 tasks.json 转正与单条停止', {
+  skip: process.platform === 'win32',
+}, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-unmanaged-'));
+  mkdirSync(join(dir, 'sub'), { recursive: true });
+  const scriptA = join(dir, 'sub/adhoc-a.mjs');
+  const scriptB = join(dir, 'adhoc-b.mjs');
+  const srvCode = `
+    import { createServer } from 'node:http';
+    const srv = createServer((_req, res) => res.end('ok'));
+    srv.listen(0, '127.0.0.1', () => {
+      console.log('ADHOC_UP http://127.0.0.1:' + srv.address().port);
+    });
+    const bye = () => srv.close(() => process.exit(0));
+    process.on('SIGTERM', bye);
+    process.on('SIGINT', bye);
+  `;
+  writeFileSync(scriptA, srvCode);
+  writeFileSync(scriptB, srvCode);
+
+  const spawnAdhoc = (script, cwd) => new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(process.execPath, [script], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    const timer = setTimeout(() => rejectPromise(new Error(`Adhoc child timed out: ${out}`)), 5000);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      const m = /ADHOC_UP (http:\/\/127\.0\.0\.1:\d+)/.exec(out);
+      if (m) {
+        clearTimeout(timer);
+        resolvePromise({ child, url: m[1] });
+      }
+    });
+    child.once('error', (err) => { clearTimeout(timer); rejectPromise(err); });
+  });
+
+  const manager = new ProcessManager({ baseEnv: process.env });
+  const srv = await startSidecarServer({ manager, uiHtmlPath, port: 0, token: 'unm-tok' });
+  const base = `http://127.0.0.1:${srv.port}`;
+  const handles = [];
+
+  try {
+    const pA = await spawnAdhoc('./adhoc-a.mjs', join(dir, 'sub'));
+    const pB = await spawnAdhoc('./adhoc-b.mjs', dir);
+    handles.push(pA.child, pB.child);
+
+    // 1. 即使项目没有任何 .vscode/tasks.json，也能自动发现这两个监听服务并计入活跃数与 SessionStart
+    const snapRes = await fetch(`${base}/api/workspace?path=${encodeURIComponent(dir)}`, {
+      headers: { 'X-Sidecar-Token': 'unm-tok' },
+    });
+    const snap = await snapRes.json();
+    assert.equal(snap.items.length, 0);
+    assert.equal(snap.unmanaged.length, 2);
+    const uA = snap.unmanaged.find((u) => u.pid === pA.child.pid);
+    const uB = snap.unmanaged.find((u) => u.pid === pB.child.pid);
+    assert.ok(uA && uB);
+    assert.equal(uA.relativeCwd, 'sub');
+    assert.ok(uA.detectedUrls.includes(pA.url));
+    assert.equal(manager.getOverview().find((w) => w.workspaceFolder === dir)?.activeCount, 2);
+
+    const hookMsg = buildSessionStartOutput(snap).injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.match(hookMsg, /其他外部进程/);
+    assert.ok(hookMsg.includes(pA.url));
+
+    // 2. 顶栏「全部停止」(stop-all) 绝不误停未入库的「其他进程」
+    const stopAllRes = await fetch(`${base}/api/workspace/stop-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'unm-tok' },
+      body: JSON.stringify({ workspace: dir }),
+    });
+    assert.equal(stopAllRes.status, 200);
+    assert.equal(pA.child.exitCode, null);
+    assert.equal(pB.child.exitCode, null);
+
+    // 3. 单条停止未入库进程 pB
+    const exitB = new Promise((r) => pB.child.once('close', r));
+    const stopBRes = await fetch(`${base}/api/unmanaged/stop`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'unm-tok' },
+      body: JSON.stringify({ workspace: dir, id: uB.id }),
+    });
+    assert.equal(stopBRes.status, 200);
+    await exitB;
+    assert.equal(pA.child.exitCode, null);
+
+    // 4. 并发两次一键保存 pA 到 .vscode/tasks.json，验证单飞去重不写重复任务且自动转正关联
+    const [saveRes1, saveRes2] = await Promise.all([
+      fetch(`${base}/api/unmanaged/save-task`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'unm-tok' },
+        body: JSON.stringify({ workspace: dir, id: uA.id }),
+      }),
+      fetch(`${base}/api/unmanaged/save-task`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sidecar-Token': 'unm-tok' },
+        body: JSON.stringify({ workspace: dir, id: uA.id }),
+      }),
+    ]);
+    assert.equal(saveRes1.status, 200);
+    assert.equal(saveRes2.status, 200);
+    const saved = await saveRes1.json();
+    assert.ok(saved.taskId);
+    assert.equal(saved.snapshot.items.length, 1);
+    assert.equal(saved.snapshot.unmanaged.length, 0);
+    assert.equal(saved.snapshot.items[0].run.external, true);
+    assert.equal(saved.snapshot.items[0].run.pid, pA.child.pid);
+
+    // 5. 转正后可通过标准任务停止接口终止
+    const exitA = new Promise((r) => pA.child.once('close', r));
+    await manager.stopItem(dir, saved.snapshot.items[0].id);
+    await exitA;
+  } finally {
+    for (const c of handles) {
       if (c.exitCode === null) {
         try { c.kill('SIGKILL'); } catch {}
       }

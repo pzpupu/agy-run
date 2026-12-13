@@ -30,6 +30,7 @@ function readStdin() {
  */
 export function buildSessionStartOutput(snap) {
   const items = Array.isArray(snap?.items) ? snap.items : [];
+  const unmanaged = Array.isArray(snap?.unmanaged) ? snap.unmanaged : [];
   const active = [];
   const failed = [];
 
@@ -48,6 +49,13 @@ export function buildSessionStartOutput(snap) {
       if (item.run?.logFile) details.push(`日志: ${item.run.logFile}`);
       failed.push(details.length > 0 ? `${item.label} (${details.join(', ')})` : item.label);
     }
+  }
+
+  for (const ext of unmanaged) {
+    const details = ['其他外部进程'];
+    if (ext.pid) details.push(`PID ${ext.pid}`);
+    if (ext.detectedUrls?.length) details.push(ext.detectedUrls[0]);
+    active.push(`${ext.label} (${details.join(', ')})`);
   }
 
   if (active.length === 0 && failed.length === 0) {

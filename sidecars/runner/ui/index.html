@@ -1364,6 +1364,7 @@
         { kind: 'compound', title: '组合栈' },
         { kind: 'service', title: '服务' },
         { kind: 'task', title: '命令' },
+        { kind: 'unmanaged', title: '其他进程' },
       ];
 
       /**
@@ -1644,6 +1645,12 @@
           { tag: 'polyline', attrs: { points: '7 7 17 7 17 17' } },
         ], 11.5);
       }
+      function iconPlus() {
+        return createSvg([
+          { tag: 'line', attrs: { x1: '12', y1: '5', x2: '12', y2: '19', 'stroke-width': '2.1' } },
+          { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12', 'stroke-width': '2.1' } },
+        ], 15);
+      }
       function iconPreview() {
         return createSvg([
           { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
@@ -1741,29 +1748,95 @@
         return lineEl;
       }
 
-      function getSelectedItem() {
-        if (!state.snapshot || !state.selectedId) return null;
-        return state.snapshot.items.find((i) => i.id === state.selectedId) || null;
+      /**
+       * 将工作区中未配置的其他活跃进程适配为统一的卡片视图结构，便于复用列表、胶囊与抽屉渲染。
+       */
+      function getUnmanagedViewItems() {
+        const list = state.snapshot?.unmanaged || [];
+        return list.map((ext) => ({
+          id: ext.id,
+          label: ext.label,
+          kind: 'unmanaged',
+          detail: '',
+          commandPreview: ext.compactCommand || ext.command,
+          relativeCwd: ext.relativeCwd || '.',
+          runnable: true,
+          unmanaged: true,
+          run: {
+            id: ext.id,
+            status: ext.status || 'running',
+            pid: ext.pid,
+            startedAt: ext.startedAt,
+            endedAt: null,
+            exitCode: null,
+            error: null,
+            external: true,
+            externalCommand: ext.command,
+            detectedUrls: ext.detectedUrls || [],
+            logCount: 0,
+            logFile: null,
+          },
+        }));
       }
 
-      function computeActiveCount() {
-        if (!state.snapshot) return 0;
-        let count = 0;
-        for (const item of state.snapshot.items) {
-          if (item.kind === 'compound') continue;
-          if (isActive(getEffectiveStatus(item))) count += 1;
-        }
-        return count;
+      function getAllViewItems() {
+        return [...(state.snapshot?.items || []), ...getUnmanagedViewItems()];
+      }
+
+      function getSelectedItem() {
+        if (!state.snapshot || !state.selectedId) return null;
+        return getAllViewItems().find((i) => i.id === state.selectedId) || null;
       }
 
       /**
-       * 构造当前工作区运行态摘要胶囊（仅包含运行中与失败任务，供自动同步给当前对话）。
+       * 汇总当前工作区运行态计数：
+       * - configuredActive: 已配置任务中的活跃数（驱动顶栏「全部停止」按钮，避免误停其他进程）；
+       * - totalActive: 已配置活跃数 + 其他活跃进程数（驱动顶栏计数与标签页标题）；
+       * - running / starting / failed: 用于标签页状态前置符号展示。
+       */
+      function computeStatusSummary() {
+        const summary = { configuredActive: 0, unmanagedActive: 0, totalActive: 0, running: 0, starting: 0, failed: 0 };
+        if (!state.snapshot) return summary;
+        for (const item of state.snapshot.items || []) {
+          if (item.kind === 'compound') continue;
+          const st = getEffectiveStatus(item);
+          if (isActive(st)) {
+            summary.configuredActive += 1;
+            if (st === 'starting' || st === 'stopping') summary.starting += 1;
+            else summary.running += 1;
+          } else if (st === 'failed') {
+            summary.failed += 1;
+          }
+        }
+        for (const ext of state.snapshot.unmanaged || []) {
+          summary.unmanagedActive += 1;
+          if (ext.status === 'stopping') summary.starting += 1;
+          else summary.running += 1;
+        }
+        summary.totalActive = summary.configuredActive + summary.unmanagedActive;
+        return summary;
+      }
+
+      function formatCompactServiceTag(label, urls) {
+        const shortName = String(label || '').trim().slice(0, 18);
+        const portMatch = Array.isArray(urls) && urls[0] ? /:(\d+)(?:\/|$)/.exec(urls[0]) : null;
+        if (portMatch && !shortName.includes(`:${portMatch[1]}`)) {
+          return `${shortName}:${portMatch[1]}`;
+        }
+        return shortName;
+      }
+
+      /**
+       * 构造当前工作区运行态摘要胶囊（涵盖已配置任务与其他活跃进程，标题优先展示关键服务/端口/失败名）。
        */
       function buildWorkspaceStatusCapsule() {
         const snap = state.snapshot;
         if (!snap) return null;
         const activeLines = [];
         const failedLines = [];
+        const activeTags = [];
+        const failedTags = [];
+
         for (const item of snap.items || []) {
           if (item.kind === 'compound') continue;
           const st = getEffectiveStatus(item);
@@ -1774,11 +1847,20 @@
               ? `外部运行中${item.run?.pid ? `, PID ${item.run.pid}` : ''}`
               : st;
             activeLines.push(`- ${item.label}: ${stateLabel}${urls}${logHint}`);
+            activeTags.push(formatCompactServiceTag(item.label, item.run?.detectedUrls));
           } else if (st === 'failed') {
             const err = item.run?.error ? ` (${item.run.error})` : '';
             failedLines.push(`- ${item.label}: failed${err}${logHint}`);
+            failedTags.push(`${String(item.label).slice(0, 16)} 失败`);
           }
         }
+
+        for (const ext of snap.unmanaged || []) {
+          const urls = ext.detectedUrls?.length ? ` (${ext.detectedUrls.join(', ')})` : '';
+          activeLines.push(`- ${ext.label}: 其他外部进程, PID ${ext.pid}${urls}`);
+          activeTags.push(formatCompactServiceTag(ext.label, ext.detectedUrls));
+        }
+
         if (activeLines.length === 0 && failedLines.length === 0) {
           return { key: '', payload: null };
         }
@@ -1787,15 +1869,25 @@
         if (failedLines.length > 0) sections.push(`最近失败：\n${failedLines.join('\n')}`);
         const text = sections.join('\n\n');
         const configUri = pathToUri(snap.files?.tasksJson || snap.files?.launchJson || state.activeWorkspace || '');
-        const badgeCount = activeLines.length > 0
-          ? `${activeLines.length} 运行中`
-          : `${failedLines.length} 失败`;
+
+        // 优先在主对话胶囊标题露出失败项与运行中服务/端口，收起面板时也能一眼感知
+        const headlineParts = [];
+        if (failedTags.length > 0) {
+          headlineParts.push(failedTags[0] + (failedTags.length > 1 ? ` +${failedTags.length - 1}` : ''));
+        }
+        if (activeTags.length > 0) {
+          const showMax = failedTags.length > 0 ? 1 : 2;
+          const visible = activeTags.slice(0, showMax).join(', ');
+          const extra = activeTags.length > showMax ? ` +${activeTags.length - showMax}` : '';
+          headlineParts.push(`${visible}${extra}`);
+        }
+
         return {
           key: `${snap.workspaceFolder}\n${text}`,
           payload: {
             id: STATUS_COMMENT_ID,
             uri: configUri,
-            pageTitle: `快捷命令 · ${badgeCount}`,
+            pageTitle: `快捷命令 · ${headlineParts.join(' · ')}`,
             selection: text.slice(0, 4000),
             comment: `${text}\n\n（如需查看完整输出可直接用 read_file 读取上述日志路径）`,
             sidecarViewLink: 'sidecar://agy-run/runner/',
@@ -1831,7 +1923,7 @@
       }
 
       function getFilteredGroups() {
-        const allItems = state.snapshot?.items || [];
+        const allItems = getAllViewItems();
         const filtered = allItems.filter((item) => {
           if (state.runningOnly && !isActive(getEffectiveStatus(item))) return false;
           if (state.filterKind !== 'all' && item.kind !== state.filterKind) return false;
@@ -1846,9 +1938,23 @@
         return getFilteredGroups().flatMap((g) => g.items);
       }
 
-      function syncTabTitle(activeCount) {
+      /**
+       * 将运行与失败状态符号前置到标签页标题，确保窄标签截断时仍可一眼识别运行数与异常告警。
+       */
+      function syncTabTitle(summary) {
+        const badges = [];
+        if (summary.running > 0) {
+          badges.push(`● ${summary.running}`);
+        } else if (summary.starting > 0) {
+          badges.push(`◌ ${summary.starting}`);
+        }
+        if (summary.failed > 0) {
+          badges.push(`✕ ${summary.failed}`);
+        }
+        const title = badges.length > 0 ? `${badges.join(' ')} 快捷命令` : null;
+        document.title = title || '快捷命令';
         if (window.sidecar?.ui?.setTabTitle) {
-          window.sidecar.ui.setTabTitle(activeCount > 0 ? `快捷命令 (${activeCount})` : null);
+          window.sidecar.ui.setTabTitle(title);
         }
       }
 
@@ -1883,19 +1989,20 @@
           el.otherWsDot.hidden = true;
         }
 
-        const activeCount = computeActiveCount();
-        if (activeCount === 0 && state.runningOnly) {
+        const summary = computeStatusSummary();
+        if (summary.totalActive === 0 && state.runningOnly) {
           state.runningOnly = false;
         }
-        el.runningToggleBtn.hidden = activeCount === 0;
+        el.runningToggleBtn.hidden = summary.totalActive === 0;
         el.runningToggleBtn.classList.toggle('active', state.runningOnly);
         el.runningToggleBtn.setAttribute('aria-pressed', String(state.runningOnly));
-        el.runningToggleBtn.title = state.runningOnly ? '显示全部任务' : `仅显示运行中 (${activeCount})`;
-        el.runningCount.textContent = String(activeCount);
+        el.runningToggleBtn.title = state.runningOnly ? '显示全部任务' : `仅显示运行中 (${summary.totalActive})`;
+        el.runningCount.textContent = String(summary.totalActive);
 
-        el.stopAllBtn.hidden = activeCount === 0;
-        el.stopAllBtn.title = `停止当前项目全部运行中服务 (${activeCount})`;
-        syncTabTitle(activeCount);
+        // 顶栏「全部停止」仅作用于已配置任务，不误停未入库的「其他进程」
+        el.stopAllBtn.hidden = summary.configuredActive === 0;
+        el.stopAllBtn.title = `停止全部已配置运行中任务 (${summary.configuredActive})`;
+        syncTabTitle(summary);
 
         const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
         const tasksPath = canOpenPane ? (snap?.files?.tasksJson || '') : '';
@@ -1918,17 +2025,17 @@
         if (!hasBoth) {
           closeConfigMenu();
         }
-        el.topSep.hidden = activeCount === 0;
+        el.topSep.hidden = summary.totalActive === 0;
       }
 
       function renderFilterBar() {
-        const items = state.snapshot?.items || [];
+        const items = getAllViewItems();
         if (items.length === 0) {
           el.filterBar.hidden = true;
           return;
         }
 
-        const counts = { compound: 0, service: 0, task: 0 };
+        const counts = { compound: 0, service: 0, task: 0, unmanaged: 0 };
         for (const item of items) {
           if (counts[item.kind] !== undefined) counts[item.kind] += 1;
         }
@@ -1938,6 +2045,7 @@
           { key: 'compound', label: '组合' },
           { key: 'service', label: '服务' },
           { key: 'task', label: '命令' },
+          { key: 'unmanaged', label: '其他' },
         ].filter((d) => d.key === 'all' || counts[d.key] > 0);
 
         const hasMultipleKinds = defs.length > 2;
@@ -2194,25 +2302,45 @@
           actions.className = 'card-actions';
           actions.addEventListener('click', (e) => e.stopPropagation());
 
-          const restartBtn = document.createElement('button');
-          restartBtn.type = 'button';
-          restartBtn.className = 'ctrl-btn';
-          restartBtn.disabled = isPending;
-          restartBtn.title = run.external ? '重启并接管日志' : '重启';
-          const rIcon = iconRestart();
-          if (isPending) rIcon.classList.add('spinner-ring');
-          restartBtn.appendChild(rIcon);
-          restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
-          actions.appendChild(restartBtn);
+          if (item.unmanaged) {
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'ctrl-btn';
+            saveBtn.disabled = isPending || effectiveStatus === 'stopping';
+            saveBtn.title = '保存到 .vscode/tasks.json';
+            saveBtn.appendChild(iconPlus());
+            saveBtn.addEventListener('click', () => { void saveUnmanagedTask(item.id); });
+            actions.appendChild(saveBtn);
 
-          const stopBtn = document.createElement('button');
-          stopBtn.type = 'button';
-          stopBtn.className = 'ctrl-btn stop';
-          stopBtn.disabled = isPending;
-          stopBtn.title = run.external ? '停止外部进程' : '停止';
-          stopBtn.appendChild(iconStop());
-          stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
-          actions.appendChild(stopBtn);
+            const stopBtn = document.createElement('button');
+            stopBtn.type = 'button';
+            stopBtn.className = 'ctrl-btn stop';
+            stopBtn.disabled = isPending || effectiveStatus === 'stopping';
+            stopBtn.title = '停止外部进程';
+            stopBtn.appendChild(iconStop());
+            stopBtn.addEventListener('click', () => { void stopUnmanagedTask(item.id); });
+            actions.appendChild(stopBtn);
+          } else {
+            const restartBtn = document.createElement('button');
+            restartBtn.type = 'button';
+            restartBtn.className = 'ctrl-btn';
+            restartBtn.disabled = isPending;
+            restartBtn.title = run.external ? '重启并接管日志' : '重启';
+            const rIcon = iconRestart();
+            if (isPending) rIcon.classList.add('spinner-ring');
+            restartBtn.appendChild(rIcon);
+            restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
+            actions.appendChild(restartBtn);
+
+            const stopBtn = document.createElement('button');
+            stopBtn.type = 'button';
+            stopBtn.className = 'ctrl-btn stop';
+            stopBtn.disabled = isPending;
+            stopBtn.title = run.external ? '停止外部进程' : '停止';
+            stopBtn.appendChild(iconStop());
+            stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
+            actions.appendChild(stopBtn);
+          }
 
           card.appendChild(actions);
         }
@@ -2242,7 +2370,7 @@
           return;
         }
 
-        const allItems = snap?.items || [];
+        const allItems = getAllViewItems();
         if (allItems.length === 0) {
           el.emptyState.hidden = false;
           el.emptyTitle.textContent = '未发现任务配置';
@@ -2473,18 +2601,36 @@
             }
             const btns = document.createElement('div');
             btns.className = 'log-empty-actions';
-            const restartBtn = document.createElement('button');
-            restartBtn.type = 'button';
-            restartBtn.className = 'btn-primary sm';
-            restartBtn.textContent = '重启以接管日志';
-            restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
-            const stopBtn = document.createElement('button');
-            stopBtn.type = 'button';
-            stopBtn.className = 'btn-ghost';
-            stopBtn.textContent = '停止进程';
-            stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
-            btns.appendChild(restartBtn);
-            btns.appendChild(stopBtn);
+            const isBusy = state.pendingActions.has(item.id) || getEffectiveStatus(item) === 'stopping';
+            if (item.unmanaged) {
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'btn-primary sm';
+              saveBtn.disabled = isBusy;
+              saveBtn.textContent = '保存到 tasks.json';
+              saveBtn.addEventListener('click', () => { void saveUnmanagedTask(item.id); });
+              const stopBtn = document.createElement('button');
+              stopBtn.type = 'button';
+              stopBtn.className = 'btn-ghost';
+              stopBtn.disabled = isBusy;
+              stopBtn.textContent = '停止进程';
+              stopBtn.addEventListener('click', () => { void stopUnmanagedTask(item.id); });
+              btns.appendChild(saveBtn);
+              btns.appendChild(stopBtn);
+            } else {
+              const restartBtn = document.createElement('button');
+              restartBtn.type = 'button';
+              restartBtn.className = 'btn-primary sm';
+              restartBtn.textContent = '重启以接管日志';
+              restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
+              const stopBtn = document.createElement('button');
+              stopBtn.type = 'button';
+              stopBtn.className = 'btn-ghost';
+              stopBtn.textContent = '停止进程';
+              stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
+              btns.appendChild(restartBtn);
+              btns.appendChild(stopBtn);
+            }
             empty.appendChild(btns);
             el.logView.appendChild(empty);
             el.jumpBottomBtn.classList.remove('visible');
@@ -2592,7 +2738,7 @@
       async function selectTask(id, { fromCompoundId = null } = {}) {
         const changed = state.selectedId !== id;
         state.selectedId = id;
-        const target = state.snapshot?.items?.find((i) => i.id === id);
+        const target = getAllViewItems().find((i) => i.id === id);
         if (fromCompoundId) {
           state.parentCompoundId = fromCompoundId;
         } else if (target?.kind === 'compound') {
@@ -2609,6 +2755,10 @@
         renderList();
         renderDrawerHeader();
         if (!state.activeWorkspace) return;
+        if (target?.unmanaged) {
+          renderDrawerLogs();
+          return;
+        }
         try {
           const res = await fetchWithTimeout(`/api/task/logs?workspace=${encodeURIComponent(state.activeWorkspace)}&id=${encodeURIComponent(id)}`);
           if (res.ok && state.selectedId === id) {
@@ -2619,6 +2769,71 @@
         if (state.selectedId === id) {
           renderDrawerHeader();
           renderDrawerLogs();
+        }
+      }
+
+      async function stopUnmanagedTask(id) {
+        const wsPath = state.activeWorkspace;
+        if (!wsPath || state.pendingActions.has(id)) return;
+        state.pendingActions.add(id);
+        renderList();
+        if (state.selectedId === id) renderDrawerLogs();
+        try {
+          const res = await fetchWithTimeout('/api/unmanaged/stop', {
+            method: 'POST',
+            body: JSON.stringify({ workspace: wsPath, id }),
+          }, 12_000);
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          if (state.activeWorkspace === wsPath && state.selectedId === id) {
+            state.selectedId = null;
+          }
+          showToast('已停止外部进程');
+        } catch (err) {
+          showToast(`停止失败: ${err?.message || '请求超时'}`);
+        } finally {
+          state.pendingActions.delete(id);
+          renderAll();
+          if (state.selectedId === id) renderDrawerLogs();
+        }
+      }
+
+      async function saveUnmanagedTask(id) {
+        const wsPath = state.activeWorkspace;
+        if (!wsPath || state.pendingActions.has(id)) return;
+        const wasSelected = state.selectedId === id;
+        state.pendingActions.add(id);
+        renderList();
+        if (wasSelected) renderDrawerLogs();
+        try {
+          const res = await fetchWithTimeout('/api/unmanaged/save-task', {
+            method: 'POST',
+            body: JSON.stringify({ workspace: wsPath, id }),
+          }, 10_000);
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          // 若请求期间已切换到其他工作区，丢弃陈旧快照避免污染当前视图
+          if (state.activeWorkspace !== wsPath) return;
+          if (data.snapshot && data.snapshot.workspaceFolder === wsPath) {
+            state.snapshot = data.snapshot;
+          }
+          const nextId = data.taskId || (data.task?.label ? `task:${data.task.label}` : null);
+          // 即使先到的 SSE workspace-updated 清空了旧 ext:<pid> 选中态，也平滑转接到新转正任务
+          if (nextId && (state.selectedId === id || (wasSelected && state.selectedId === null))) {
+            state.selectedId = nextId;
+          }
+          renderAll();
+          autoSyncWorkspaceStatus();
+          if (state.selectedId) renderDrawerLogs();
+          showToast(`已保存「${data.task?.label || '任务'}」到 tasks.json`);
+        } catch (err) {
+          showToast(`保存失败: ${err?.message || '请求超时'}`);
+        } finally {
+          state.pendingActions.delete(id);
+          renderList();
+          if (state.selectedId) renderDrawerLogs();
         }
       }
 
@@ -2724,7 +2939,7 @@
           if (seq !== state.loadSeq || ctrl.signal.aborted) return;
           state.snapshot = nextSnapshot;
           state.loadError = null;
-          if (state.selectedId && !state.snapshot.items.some((i) => i.id === state.selectedId)) {
+          if (state.selectedId && !getAllViewItems().some((i) => i.id === state.selectedId)) {
             state.selectedId = null;
             state.parentCompoundId = null;
           }
@@ -2855,9 +3070,24 @@
         }
         if (eventName === 'workspace-updated') {
           if (payload.workspaceFolder === state.activeWorkspace) {
+            const prevSelected = getSelectedItem();
+            const prevExternal = Boolean(prevSelected?.run?.external);
             state.snapshot = payload;
+            if (state.selectedId && !getAllViewItems().some((i) => i.id === state.selectedId)) {
+              state.selectedId = null;
+              state.parentCompoundId = null;
+            }
             renderAll();
             autoSyncWorkspaceStatus();
+            const nextSelected = getSelectedItem();
+            if (
+              nextSelected &&
+              (nextSelected.unmanaged ||
+                prevExternal !== Boolean(nextSelected.run?.external) ||
+                (state.logsById.get(nextSelected.id) || []).length === 0)
+            ) {
+              renderDrawerLogs();
+            }
           }
           return;
         }
@@ -3278,9 +3508,10 @@
 
       setInterval(() => {
         if (!state.snapshot) return;
+        const allItems = getAllViewItems();
         const durationNodes = el.sectionsContainer.querySelectorAll('[data-duration-id]');
         for (const node of durationNodes) {
-          const item = state.snapshot.items.find((i) => i.id === node.dataset.durationId);
+          const item = allItems.find((i) => i.id === node.dataset.durationId);
           if (item?.run?.startedAt && isActive(getEffectiveStatus(item))) {
             node.textContent = formatSignalDuration(item);
           }

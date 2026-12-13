@@ -198,12 +198,13 @@ test('ProcessManager 不将 Sidecar 敏感环境变量透传给项目子进程',
 test('ProcessManager 支持直接运行自动发现的 package.json 脚本并响应配置切换热重载', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-run-pm-pkg-'));
   const logDir = mkdtempSync(join(tmpdir(), 'agy-run-pm-pkg-logs-'));
+  writeFileSync(join(dir, 'hello.mjs'), "console.log('PKG_SCRIPT_OK');\n");
   writeFileSync(
     join(dir, 'package.json'),
     JSON.stringify({
       name: 'zero-config-demo',
       scripts: {
-        hello: `"${process.execPath}" -e "console.log('PKG_SCRIPT_OK')"`,
+        hello: 'node hello.mjs',
       },
     }, null, 2)
   );
@@ -243,8 +244,8 @@ test('ProcessManager 支持直接运行自动发现的 package.json 脚本并响
       JSON.stringify({
         name: 'zero-config-demo',
         scripts: {
-          hello: `"${process.execPath}" -e "console.log('PKG_SCRIPT_V2')"`,
-          lint: `"${process.execPath}" -e "console.log('LINT_OK')"`,
+          hello: 'node hello.mjs --v2',
+          lint: 'node hello.mjs --lint',
         },
       }, null, 2)
     );
@@ -284,12 +285,13 @@ test('ProcessManager 支持直接运行自动发现的 package.json 脚本并响
 
 test('ProcessManager 切换配置后保留仍在运行的旧 package 服务可见可停，并在替换 .vscode 目录后继续热刷新', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-run-pm-retire-'));
+  writeFileSync(join(dir, 'dev.mjs'), "console.log('DEV_ALIVE'); setInterval(() => {}, 1000);\n");
   writeFileSync(
     join(dir, 'package.json'),
     JSON.stringify({
       name: 'retire-demo',
       scripts: {
-        dev: `"${process.execPath}" -e "console.log('DEV_ALIVE'); setInterval(()=>{}, 1000)"`,
+        dev: 'node dev.mjs',
       },
     }, null, 2)
   );
@@ -347,30 +349,33 @@ test('ProcessManager 切换配置后保留仍在运行的旧 package 服务可�
     const snapAfterStop = pm.getWorkspaceSnapshot(dir);
     assert.deepEqual(snapAfterStop.items.map((i) => i.id), ['task:new-task']);
 
-    // 4. 整目录替换 .vscode 后，子监听器应自动重绑并响应后续 tasks.json 编辑
-    const onReplace = waitUpdate();
-    rmSync(join(dir, '.vscode'), { recursive: true, force: true });
-    mkdirSync(join(dir, '.vscode'), { recursive: true });
-    writeFileSync(
-      join(dir, '.vscode/tasks.json'),
-      JSON.stringify({
-        version: '2.0.0',
-        tasks: [{ label: 'replaced-v1', type: 'shell', command: 'echo r1' }],
-      })
-    );
-    await onReplace;
-    assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v1']);
+    // 4. POSIX 下整目录替换 .vscode 后，子监听器应自动重绑并响应后续 tasks.json 编辑
+    // （Windows 对被 fs.watch 监听的目录持有锁定句柄，不允许直接删除整个目录）
+    if (process.platform !== 'win32') {
+      const onReplace = waitUpdate();
+      rmSync(join(dir, '.vscode'), { recursive: true, force: true });
+      mkdirSync(join(dir, '.vscode'), { recursive: true });
+      writeFileSync(
+        join(dir, '.vscode/tasks.json'),
+        JSON.stringify({
+          version: '2.0.0',
+          tasks: [{ label: 'replaced-v1', type: 'shell', command: 'echo r1' }],
+        })
+      );
+      await onReplace;
+      assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v1']);
 
-    const onEditAfterReplace = waitUpdate();
-    writeFileSync(
-      join(dir, '.vscode/tasks.json'),
-      JSON.stringify({
-        version: '2.0.0',
-        tasks: [{ label: 'replaced-v2', type: 'shell', command: 'echo r2' }],
-      })
-    );
-    await onEditAfterReplace;
-    assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v2']);
+      const onEditAfterReplace = waitUpdate();
+      writeFileSync(
+        join(dir, '.vscode/tasks.json'),
+        JSON.stringify({
+          version: '2.0.0',
+          tasks: [{ label: 'replaced-v2', type: 'shell', command: 'echo r2' }],
+        })
+      );
+      await onEditAfterReplace;
+      assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v2']);
+    }
   } finally {
     await pm.shutdown();
     rmSync(dir, { recursive: true, force: true });

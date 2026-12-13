@@ -294,7 +294,7 @@ test('loadWorkspaceConfig 在无 .vscode/tasks.json 时零配置自动发现 pac
     assert.deepEqual(
       spacedCfg.items.map((i) => [i.id, i.commandPreview]),
       [
-        ['pkg: dev ', "pnpm run ' dev '"],
+        ['pkg: dev ', `pnpm run ${quoteShellArg(' dev ')}`],
         ['pkg:dev', 'pnpm run dev'],
       ]
     );

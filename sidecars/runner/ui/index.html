@@ -33,26 +33,7 @@
             <button id="configBtn" class="icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="titleOpenConfig" title="Open config file">
               <svg width="15.5" height="15.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13l-2 2 2 2"/><path d="M14 13l2 2-2 2"/></svg>
             </button>
-            <div id="configPopover" class="popover drop-down" role="menu">
-              <button id="openTasksItem" class="popover-item" role="menuitem" hidden>
-                <span class="popover-item-left">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                  <span>tasks.json</span>
-                </span>
-              </button>
-              <button id="openLaunchItem" class="popover-item" role="menuitem" hidden>
-                <span class="popover-item-left">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"/></svg>
-                  <span>launch.json</span>
-                </span>
-              </button>
-              <button id="openPackageItem" class="popover-item" role="menuitem" hidden>
-                <span class="popover-item-left">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4l-9-5.19"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                  <span>package.json</span>
-                </span>
-              </button>
-            </div>
+            <div id="configPopover" class="popover drop-down" role="menu"></div>
           </div>
           <button id="reloadBtn" class="icon-btn" data-i18n-title="titleReload" title="Reload config">
             <svg id="reloadIcon" width="15.5" height="15.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -76,7 +57,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 8 10 12 5 16"/><polygon points="14 8.5 20 12 14 15.5" fill="currentColor" stroke="none"/></svg>
         </div>
         <div id="emptyTitle" class="empty-title" data-i18n="emptyTitle">No tasks configured</div>
-        <div id="emptySub" class="empty-sub" data-i18n="emptySub">Add .vscode/tasks.json or launch.json to auto-detect tasks</div>
+        <div id="emptySub" class="empty-sub" data-i18n="emptySub">Add .vscode, IDEA (.run/.idea), package.json, Makefile, pyproject.toml, or Cargo.toml to auto-detect tasks</div>
         <div class="empty-actions">
           <button id="genConfigBtn" class="btn-primary" hidden data-i18n="btnGenerateConfig" data-i18n-title="titleGenConfig">Ask Agent to generate tasks.json</button>
           <button id="retryLoadBtn" class="btn-primary" hidden data-i18n="btnRetryLoad" data-i18n-title="titleRetryLoad">Reload</button>

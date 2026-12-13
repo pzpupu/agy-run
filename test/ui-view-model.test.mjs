@@ -30,7 +30,9 @@ const {
   computeGroupsLayoutKey,
   computeStatusSummary,
   formatTabTitle,
+  getConfigEntries,
   getFilteredGroups,
+  getPrimaryConfigPath,
   hasActiveConversationAgent,
   isPrioritizedActive,
   normalizeLayoutMode,
@@ -147,4 +149,30 @@ test('双列布局默认启用、窄屏自动回退上下布局，且初始无�
   const pkgCap = buildWorkspaceStatusCapsule(pkgSnapshot, '/ws/pkg-only', t);
   assert.equal(pkgCap.payload.uri, 'file:///ws/pkg-only/package.json');
   assert.match(pkgCap.payload.pageTitle, /dev:5173/);
+
+  // 多生态清单与 IDEA 配置汇总：按 .vscode > IDEA > 自动发现清单去重排序并正确回退胶囊 URI
+  const polySnapshot = {
+    workspaceFolder: '/ws/poly',
+    workspaceName: 'poly',
+    files: {
+      tasksJson: null,
+      launchJson: null,
+      packageJson: '/ws/poly/package.json',
+      ideaConfigs: [{ file: '.run/Api.run.xml', path: '/ws/poly/.run/Api.run.xml' }],
+      discovered: [
+        { source: 'package', file: 'package.json', path: '/ws/poly/package.json' },
+        { source: 'makefile', file: 'Makefile', path: '/ws/poly/Makefile' },
+        { source: 'cargo', file: 'Cargo.toml', path: '/ws/poly/Cargo.toml' },
+      ],
+    },
+    items: [
+      { id: 'cargo:run', label: 'run', source: 'cargo', sourceFile: 'Cargo.toml', kind: 'service', run: { status: 'running', detectedUrls: [] } },
+    ],
+    unmanaged: [],
+  };
+  const cfgEntries = getConfigEntries(polySnapshot);
+  assert.deepEqual(cfgEntries.map((e) => e.file), ['.run/Api.run.xml', 'package.json', 'Makefile', 'Cargo.toml']);
+  assert.equal(getPrimaryConfigPath(polySnapshot, '/ws/poly'), '/ws/poly/.run/Api.run.xml');
+  const polyCap = buildWorkspaceStatusCapsule(polySnapshot, '/ws/poly', t);
+  assert.equal(polyCap.payload.uri, 'file:///ws/poly/.run/Api.run.xml');
 });

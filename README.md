@@ -4,7 +4,7 @@
 
 # agy-run
 
-**Zero-dependency, zero-config Antigravity side-panel launcher for `package.json` scripts, `.vscode/tasks.json`, and `.vscode/launch.json`**
+**Zero-dependency, zero-config Antigravity side-panel launcher for `package.json`, `Makefile`, `pyproject.toml`, `Cargo.toml`, JetBrains IDEA, and VS Code configs**
 
 [![Release](https://img.shields.io/github/v/release/pzpupu/agy-run?style=flat-square&logo=github&logoColor=white&label=release&color=2563EB&labelColor=0F172A)](https://github.com/pzpupu/agy-run/releases)
 [![npm](https://img.shields.io/npm/v/agy-run?style=flat-square&logo=npm&logoColor=white&color=CB3837&labelColor=0F172A)](https://www.npmjs.com/package/agy-run)
@@ -22,7 +22,7 @@ English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [Fe
 
 ---
 
-**`agy-run`** turns your project's `package.json` `scripts`, `.vscode/tasks.json`, and `.vscode/launch.json` into a clean, tactile **Google Antigravity** auxiliary side panel—with **zero config required, zero MCP servers, zero global Rules, zero Skills, zero runtime dependencies, and zero background network calls**.
+**`agy-run`** turns your project's `package.json`, `Makefile`, `justfile`, `Taskfile.yml`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `pom.xml`, `build.gradle`, `deno.json`, `composer.json`, `pubspec.yaml`, `compose.yml`, **JetBrains / IntelliJ IDEA** run configs (`.run/*.run.xml`, `.idea/`), and **VS Code** configs (`.vscode/tasks.json`, `launch.json`) into a clean, tactile **Google Antigravity** auxiliary side panel—with **zero config required, zero MCP servers, zero global Rules, zero Skills, zero runtime dependencies, and zero background network calls**.
 
 <p align="center">
   <img src="assets/demo.gif" alt="agy-run zero-config workflow demo: auto-discovered package.json scripts, live ANSI logs, URL detection, AI debug handoff, and Dark mode" width="94%" />
@@ -132,7 +132,12 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 
 ## Features
 
-- **Zero-Config `package.json` Scripts Auto-Discovery**: Works out of the box in any Node/JS/TS repository without `.vscode/tasks.json`—automatically discovers root `package.json` `scripts`, detects your package manager (`packageManager` field → `pnpm-lock.yaml` / `bun.lock` / `yarn.lock` / `package-lock.json` → `npm`), classifies long-running dev/watch scripts into **Services** and one-shot scripts into **Tasks**, skips noisy lifecycle hooks (`postinstall`, `prepare`, paired `pre*`/`post*`), hot-reloads on edits, and yields smoothly to `.vscode/tasks.json` once configured (keeping any already-running script visible and stoppable).
+- **Multi-Ecosystem Zero-Config Auto-Discovery**: Works out of the box without `.vscode/tasks.json` by statically parsing workspace-root project manifests, detecting toolchains/package managers, classifying long-running dev/server commands into **Services** and one-shot commands into **Tasks**, disambiguating colliding cross-source labels (`pnpm: build` / `make: build`), hot-reloading on manifest edits, and yielding smoothly once `.vscode/tasks.json` is added (keeping running tasks visible and stoppable):
+  - **Node / Deno / PHP**: `package.json` (`pnpm`/`bun`/`yarn`/`npm`, filtering lifecycle & paired `pre*`/`post*` hooks), `deno.json(c)`, `composer.json`.
+  - **Task Runners**: `Makefile` / `GNUmakefile` (`.PHONY`, `##` doc comments, recipe previews, skipping pattern rules & file artifacts), `justfile` (skipping `[private]` and required-arg recipes), `Taskfile.yml`.
+  - **Python (`pyproject.toml`)**: Detects `uv`/`poetry`/`pdm`/`pixi`/`rye`/`hatch`/`pipenv`/`.venv`, parses `poe`/`pdm`/`hatch`/`taskipy`/`rye`/`pixi` task tables, `[project.scripts]`/`[tool.poetry.scripts]`, plus Django `manage.py runserver`, `pytest`, `ruff`, and `mypy`.
+  - **Rust / Go / Java / Flutter / Docker**: `Cargo.toml` (single crate, multi-`[[bin]]`, Cargo Workspaces, server-crate detection), `go.mod` (`cmd/*` & root `main.go`), `pom.xml` (`./mvnw` + Spring Boot / Quarkus), `build.gradle(.kts)` (`./gradlew` + `bootRun`), `pubspec.yaml` (Flutter/Dart), and `compose.yml` / `docker-compose.yml`.
+- **JetBrains / IntelliJ IDEA Run Configurations**: Automatically reads `.run/*.run.xml`, `.idea/runConfigurations/*.xml`, and `.idea/workspace.xml` (`RunManager`, skipping `default` templates and `temporary` entries) with live file watching—supporting Spring Boot, Java Application, Maven, Gradle, Shell Script, npm, Node.js, Go, Python / Django / Flask / FastAPI, Cargo, Makefile, Docker Compose, Flutter/Dart, and `CompoundRunConfigurationType` stacks.
 - **Full VS Code Config Support**: Parses `.vscode/tasks.json` and `.vscode/launch.json` with JSONC comments/trailing commas, variable expansion (`${workspaceFolder}`, `${env:...}`, `${input:...}`), platform overrides (`osx`/`linux`/`windows`), `dependsOn` deduplication, `problemMatcher.background` readiness detection, `compounds`, and launch runners (Go, Flutter/Dart, Node, Python, Chrome/Edge/Firefox URL openers).
 - **Antigravity-Native Dual-Column Split & Adaptive Layout**: Defaults to a native side-by-side split layout on wide panels (wide left live log console + compact right task sidebar with a draggable divider) and stays full-width with no empty log pane when idle. Toggle between **Split** and **Stacked** layouts from the top-right switcher (persisted in `localStorage`, with automatic stacked fallback below `540px`). Wide task lists automatically adapt into a 2–4 column CSS container-query grid with paired single-item sections and smooth 2D FLIP reorder animations.
 - **Active-First Sorting, Tactile UI & Custom Tooltips**: Running/starting tasks smoothly float to a top **Running** group with anti-flicker restart protection. Features elevated keycap tiles, left-aligned section counts (`Stacks (1)`), viewport-aware custom hover tooltips across every button, `--ar-*` CSS variable isolation for Light/Dark host themes, `en` / `zh-CN` auto-localization, and compact `agy-run(n)` / `快捷命令(n)` tab pill titles.
@@ -171,7 +176,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | :--- | :--- | :--- |
 | **Plugin Manifest** | [`plugin.json`](plugin.json) | Official Antigravity metadata passing `agy plugin validate --strict` |
 | **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build modular UI (`index.html`, `styles.css`, `i18n.js`, `view-model.js`, `app.js`) |
-| **Core Engine** | [`lib/`](lib/) | JSONC parser, VS Code config compiler, PGID process manager, external process discovery, runtime bridge |
+| **Core Engine** | [`lib/`](lib/) | JSONC & TOML parsers, multi-ecosystem project discovery, VS Code & JetBrains IDEA config compilers, PGID process manager, external process discovery, runtime bridge |
 | **Session Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` status injection (zero output when idle) |
 | **Installer CLI** | [`scripts/install.mjs`](scripts/install.mjs) | Cross-platform install, symlink dev mode, manual update, `doctor`, and safe uninstall |
 

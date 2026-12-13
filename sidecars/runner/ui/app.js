@@ -18,8 +18,10 @@ const {
   formatSignalDuration,
   formatTabTitle,
   getAllViewItems,
+  getConfigEntries,
   getEffectiveStatus,
   getFilteredGroups,
+  getPrimaryConfigPath,
   hasActiveConversationAgent,
   isActive,
   normalizeLayoutMode,
@@ -155,6 +157,7 @@ const state = {
   preferredLayout: normalizeLayoutMode(readStoredSetting(LAYOUT_STORAGE_KEY)),
   effectiveLayout: 'stacked',
   configMenuOpen: false,
+  lastConfigMenuKey: '',
   aiMenuOpen: false,
   savedSelection: '',
   sseAbort: null,
@@ -178,9 +181,6 @@ const el = {
   configMenuWrap: document.getElementById('configMenuWrap'),
   configBtn: document.getElementById('configBtn'),
   configPopover: document.getElementById('configPopover'),
-  openTasksItem: document.getElementById('openTasksItem'),
-  openLaunchItem: document.getElementById('openLaunchItem'),
-  openPackageItem: document.getElementById('openPackageItem'),
   reloadBtn: document.getElementById('reloadBtn'),
   reloadIcon: document.getElementById('reloadIcon'),
   layoutToggleBtn: document.getElementById('layoutToggleBtn'),
@@ -499,6 +499,42 @@ function iconLayoutStacked() {
     { tag: 'line', attrs: { x1: '3', y1: '13.5', x2: '21', y2: '13.5', 'stroke-width': '1.9' } },
   ], 15.5);
 }
+function iconConfigFile(kind) {
+  if (kind === 'launch') {
+    return createSvg([
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9', 'stroke-width': '1.9' } },
+      { tag: 'polygon', attrs: { points: '10 8.5 16 12 10 15.5 10 8.5', fill: 'currentColor', stroke: 'none' } },
+    ], 14);
+  }
+  if (kind === 'package') {
+    return createSvg([
+      { tag: 'path', attrs: { d: 'M16.5 9.4l-9-5.19', 'stroke-width': '1.9' } },
+      { tag: 'path', attrs: { d: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z', 'stroke-width': '1.9' } },
+      { tag: 'polyline', attrs: { points: '3.27 6.96 12 12.01 20.73 6.96', 'stroke-width': '1.9' } },
+      { tag: 'line', attrs: { x1: '12', y1: '22.08', x2: '12', y2: '12', 'stroke-width': '1.9' } },
+    ], 14);
+  }
+  if (kind === 'idea') {
+    return createSvg([
+      { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '3', 'stroke-width': '1.9' } },
+      { tag: 'polygon', attrs: { points: '10 8 16 12 10 16 10 8', fill: 'currentColor', stroke: 'none' } },
+    ], 14);
+  }
+  if (kind === 'tasks') {
+    return createSvg([
+      { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'stroke-width': '1.9' } },
+      { tag: 'polyline', attrs: { points: '14 2 14 8 20 8', 'stroke-width': '1.9' } },
+      { tag: 'line', attrs: { x1: '16', y1: '13', x2: '8', y2: '13', 'stroke-width': '1.9' } },
+      { tag: 'line', attrs: { x1: '16', y1: '17', x2: '8', y2: '17', 'stroke-width': '1.9' } },
+    ], 14);
+  }
+  return createSvg([
+    { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'stroke-width': '1.9' } },
+    { tag: 'polyline', attrs: { points: '14 2 14 8 20 8', 'stroke-width': '1.9' } },
+    { tag: 'polyline', attrs: { points: '9 14 11 16 9 18', 'stroke-width': '1.9' } },
+    { tag: 'line', attrs: { x1: '13', y1: '18', x2: '16', y2: '18', 'stroke-width': '1.9' } },
+  ], 14);
+}
 
 /**
  * 同步当前生效布局模式（双列 / 上下）到根节点、分栏拖拽提示与右上角切换按钮。
@@ -758,20 +794,34 @@ function renderHeader() {
   syncTabTitle(summary);
 
   const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
-  const configEntries = [
-    { el: el.openTasksItem, path: canOpenPane ? (snap?.files?.tasksJson || '') : '', file: '.vscode/tasks.json' },
-    { el: el.openLaunchItem, path: canOpenPane ? (snap?.files?.launchJson || '') : '', file: '.vscode/launch.json' },
-    { el: el.openPackageItem, path: canOpenPane ? (snap?.files?.packageJson || '') : '', file: 'package.json' },
-  ];
-  const availableConfigs = configEntries.filter((entry) => Boolean(entry.path));
-
+  const availableConfigs = canOpenPane ? getConfigEntries(snap) : [];
   el.configMenuWrap.hidden = availableConfigs.length === 0;
-  for (const entry of configEntries) {
-    if (!entry.el) continue;
-    entry.el.hidden = !entry.path;
-    entry.el.dataset.path = entry.path;
-    if (entry.path) setTooltip(entry.el, t('titleOpenFile', { file: entry.file }));
+
+  const configMenuKey = availableConfigs.map((e) => `${e.kind}:${e.file}:${e.path}`).join('\n');
+  if (configMenuKey !== state.lastConfigMenuKey) {
+    state.lastConfigMenuKey = configMenuKey;
+    el.configPopover.textContent = '';
+    for (const entry of availableConfigs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'popover-item';
+      btn.setAttribute('role', 'menuitem');
+      btn.dataset.path = entry.path;
+      setTooltip(btn, t('titleOpenFile', { file: entry.file }));
+      const left = document.createElement('span');
+      left.className = 'popover-item-left';
+      left.appendChild(iconConfigFile(entry.kind));
+      const lbl = document.createElement('span');
+      lbl.textContent = entry.label;
+      left.appendChild(lbl);
+      btn.appendChild(left);
+      btn.addEventListener('click', () => {
+        openConfigFile(entry.path);
+      });
+      el.configPopover.appendChild(btn);
+    }
   }
+
   const onlyVscodeMulti = availableConfigs.length >= 2 && availableConfigs.every((e) => e.file.startsWith('.vscode/'));
   setTooltip(
     el.configBtn,
@@ -988,11 +1038,13 @@ function buildTaskCard(item) {
     body.appendChild(subEl);
   } else if (item.detail && item.detail.trim()) {
     const subEl = document.createElement('div');
-    subEl.className = item.source === 'package' ? 'card-sub mono' : 'card-sub';
-    subEl.textContent = item.detail.trim();
-    subEl.title = item.commandPreview && item.source === 'package'
-      ? `${item.commandPreview}\n${item.detail.trim()}`
-      : (item.commandPreview || item.detail.trim());
+    const detailText = item.detail.trim();
+    const isCmdDetail = item.detailKind === 'command' || (!item.detailKind && item.source === 'package');
+    subEl.className = isCmdDetail ? 'card-sub mono' : 'card-sub';
+    subEl.textContent = detailText;
+    subEl.title = item.commandPreview && item.commandPreview !== detailText
+      ? `${item.commandPreview}\n${detailText}`
+      : (item.commandPreview || detailText);
     body.appendChild(subEl);
   } else {
     const compactCmd = compactCommandPreview(item.commandPreview, item.relativeCwd, state.activeWorkspace);
@@ -2194,14 +2246,12 @@ function openConfigFile(filePath) {
 
 el.configBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  const paths = [el.openTasksItem, el.openLaunchItem, el.openPackageItem]
-    .map((btn) => btn?.dataset.path || '')
-    .filter(Boolean);
-  if (paths.length === 1) {
-    openConfigFile(paths[0]);
+  const entries = window.sidecar?.ui?.toggleAuxPane ? getConfigEntries(state.snapshot) : [];
+  if (entries.length === 1) {
+    openConfigFile(entries[0].path);
     return;
   }
-  if (paths.length === 0) return;
+  if (entries.length === 0) return;
   if (state.configMenuOpen) {
     closeConfigMenu();
     return;
@@ -2212,12 +2262,6 @@ el.configBtn.addEventListener('click', (e) => {
   el.configPopover.classList.add('open');
   el.configBtn.setAttribute('aria-expanded', 'true');
 });
-
-for (const itemBtn of [el.openTasksItem, el.openLaunchItem, el.openPackageItem]) {
-  itemBtn?.addEventListener('click', () => {
-    openConfigFile(itemBtn.dataset.path);
-  });
-}
 
 el.stopAllBtn.addEventListener('click', async () => {
   if (!state.activeWorkspace) return;
@@ -2344,11 +2388,21 @@ function buildTaskContextPayload(item, maxLines = 50) {
   const urls = item.run?.detectedUrls?.length ? `, URL: ${item.run.detectedUrls.join(', ')}` : '';
   const errPart = item.run?.error ? ` (${item.run.error})` : '';
   const logPart = item.run?.logFile ? t('taskSummaryLog', { path: item.run.logFile }) : '';
-  const summaryKey = item.source === 'package' ? 'packageSummaryPrefix' : 'taskSummaryPrefix';
+  const status = getEffectiveStatus(item);
+  let prefix;
+  if (item.source === 'package') {
+    prefix = t('packageSummaryPrefix', { label: item.label, id: item.id, status });
+  } else if (item.source === 'idea') {
+    prefix = t('ideaSummaryPrefix', { label: item.label, id: item.id, status });
+  } else if (item.source === 'tasks' || item.source === 'launch') {
+    prefix = t('taskSummaryPrefix', { label: item.label, id: item.id, status });
+  } else {
+    prefix = t('discoveredSummaryPrefix', { source: item.sourceFile || item.source || 'project', label: item.label, id: item.id, status });
+  }
   return {
     snippet,
     usedSelection: Boolean(selected),
-    summary: `${t(summaryKey, { label: item.label, id: item.id, status: getEffectiveStatus(item) })}${errPart}${urls}${logPart}`,
+    summary: `${prefix}${errPart}${urls}${logPart}`,
   };
 }
 
@@ -2358,9 +2412,7 @@ el.attachContextBtn.addEventListener('click', () => {
   if (!item || !window.sidecar?.ui?.addArtifactComment) return;
   const commentId = `agy-run:${item.id}`;
   const { snippet, usedSelection, summary } = buildTaskContextPayload(item, 40);
-  const configUri = pathToUri(
-    state.snapshot?.files?.tasksJson || state.snapshot?.files?.launchJson || state.snapshot?.files?.packageJson || state.activeWorkspace || ''
-  );
+  const configUri = pathToUri(getPrimaryConfigPath(state.snapshot, state.activeWorkspace));
   const payload = {
     id: commentId,
     uri: configUri,

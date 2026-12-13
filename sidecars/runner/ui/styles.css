@@ -1367,6 +1367,9 @@ svg { display: block; flex-shrink: 0; }
 .popover.drop-down {
   bottom: auto;
   top: calc(100% + 6px);
+  max-width: min(290px, calc(100vw - 24px));
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
   transform-origin: top right;
   transform: translateY(-6px) scale(0.96);
 }
@@ -1395,8 +1398,14 @@ svg { display: block; flex-shrink: 0; }
   align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow: hidden;
 }
-.popover-item svg { color: var(--ar-muted-strong); }
+.popover-item-left > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover-item svg { color: var(--ar-muted-strong); flex-shrink: 0; }
 .popover-item.danger { color: var(--ar-danger); }
 .popover-item.danger svg { color: var(--ar-danger); }
 .popover-badge {

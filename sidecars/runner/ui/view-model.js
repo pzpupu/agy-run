@@ -273,6 +273,53 @@ function formatCompactServiceTag(label, urls) {
 }
 
 /**
+ * 汇总当前工作区可供一键打开的配置文件列表（按优先级去重：.vscode > IDEA > 自动发现项目清单）。
+ *
+ * @param {object | null | undefined} snapshot 工作区快照
+ * @returns {Array<{file: string, label: string, path: string, kind: string}>}
+ */
+function getConfigEntries(snapshot) {
+  const files = snapshot?.files;
+  if (!files) return [];
+  const entries = [];
+  const seen = new Set();
+  const pushEntry = (file, label, path, kind) => {
+    if (!path || seen.has(path)) return;
+    seen.add(path);
+    entries.push({ file, label, path, kind });
+  };
+
+  if (files.tasksJson) pushEntry('.vscode/tasks.json', 'tasks.json', files.tasksJson, 'tasks');
+  if (files.launchJson) pushEntry('.vscode/launch.json', 'launch.json', files.launchJson, 'launch');
+  if (Array.isArray(files.ideaConfigs)) {
+    for (const cfg of files.ideaConfigs) {
+      if (cfg?.path && cfg?.file) pushEntry(cfg.file, cfg.file, cfg.path, 'idea');
+    }
+  }
+  if (Array.isArray(files.discovered)) {
+    for (const d of files.discovered) {
+      if (d?.path && d?.file) pushEntry(d.file, d.file, d.path, d.source || 'manifest');
+    }
+  }
+  if (files.packageJson) {
+    pushEntry('package.json', 'package.json', files.packageJson, 'package');
+  }
+  return entries;
+}
+
+/**
+ * 提取工作区主配置文件路径（用于状态胶囊与日志引用 URI 锚点）。
+ *
+ * @param {object | null | undefined} snapshot 工作区快照
+ * @param {string} [activeWorkspace=''] 当前工作区根路径兜底
+ * @returns {string}
+ */
+function getPrimaryConfigPath(snapshot, activeWorkspace = '') {
+  const entries = getConfigEntries(snapshot);
+  return entries[0]?.path || activeWorkspace || '';
+}
+
+/**
  * 构造当前工作区运行态摘要胶囊（涵盖已配置任务与其他活跃进程）。
  */
 function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
@@ -314,9 +361,7 @@ function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
   if (activeLines.length > 0) sections.push(`${t('capsuleRunningHeader')}\n${activeLines.join('\n')}`);
   if (failedLines.length > 0) sections.push(`${t('capsuleFailedHeader')}\n${failedLines.join('\n')}`);
   const text = sections.join('\n\n');
-  const configUri = pathToUri(
-    snapshot.files?.tasksJson || snapshot.files?.launchJson || snapshot.files?.packageJson || activeWorkspace || ''
-  );
+  const configUri = pathToUri(getPrimaryConfigPath(snapshot, activeWorkspace));
 
   const headlineParts = [];
   if (failedTags.length > 0) {
@@ -429,6 +474,8 @@ globalThis.__agyRunViewModel = {
   hasActiveConversationAgent,
   getUnmanagedViewItems,
   getAllViewItems,
+  getConfigEntries,
+  getPrimaryConfigPath,
   computeStatusSummary,
   formatTabTitle,
   isPrioritizedActive,

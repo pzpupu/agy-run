@@ -3,6 +3,19 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-14
+
+### Added
+
+- **Multi-ecosystem zero-config command auto-discovery (`lib/project-discovery.mjs`, `lib/toml.mjs`, `lib/shell-utils.mjs`)**:
+  - Expanded zero-config auto-discovery beyond `package.json` to statically parse workspace-root project manifests without executing external CLIs: `Makefile` / `makefile` / `GNUmakefile`, `justfile` / `Justfile` / `.justfile`, `Taskfile.yml` / `Taskfile.yaml`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `pom.xml`, `build.gradle` / `build.gradle.kts`, `deno.json` / `deno.jsonc`, `composer.json`, `pubspec.yaml` (Flutter & Dart), and `compose.yml` / `docker-compose.yml`.
+  - Added a zero-dependency TOML v1.0 parser (`lib/toml.mjs`) with prototype-pollution and nesting-depth protection, automatic Python toolchain detection (`uv` / `poetry` / `pdm` / `pixi` / `rye` / `hatch` / `pipenv` / `.venv`), Cargo multi-`[[bin]]` & workspace discovery (with path deduplication and workspace boundary checks), and automatic cross-source label disambiguation when multiple manifests share task names.
+- **JetBrains / IntelliJ IDEA run configurations support (`lib/idea-config.mjs`)**:
+  - Reads `.run/*.run.xml`, `.idea/runConfigurations/*.xml`, and `.idea/workspace.xml` (`RunManager`, skipping `default` templates and `temporary` runs) via a zero-dependency linear-time XML parser with depth limits and error isolation.
+  - Supports Spring Boot, Java Application (Maven `exec:java` & scope-verified Gradle `run`), Maven, Gradle, Shell Script, npm, Node.js, Go, Python / Django / Flask / FastAPI, Cargo, Makefile, Docker Compose, Flutter (with Windows `flutter.bat` shell fallback), Dart, and `CompoundRunConfigurationType` stacks, passing structured arguments safely via `mode: 'process'` / `ParametersListUtil`-compatible splitting to prevent shell expansion and preserve Windows UNC paths.
+- **Unified hot-reloading, literal external matching & dynamic config menu (`lib/process-manager.mjs`, `lib/external-process.mjs`, `sidecars/runner/ui/`)**:
+  - Unified workspace-root manifest watchers and IDE subdir watchers (`.vscode/`, `.run/`, `.idea/`, `.idea/runConfigurations/`), extended `files` snapshot metadata with `ideaConfigs` and `discovered` (preserving `tasksJson` / `launchJson` / `packageJson`), disabled glob expansion on all auto-discovered commands, and upgraded the side-panel config popover to render all detected config files dynamically with zero `innerHTML`.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

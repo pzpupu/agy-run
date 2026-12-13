@@ -257,7 +257,7 @@ test('真实外部进程端到端同步：自动发现同目录服务与监听�
     // 2. SessionStart Hook 能自动感知外部运行中服务与端口
     const hookOut = buildSessionStartOutput(snap);
     const msg = hookOut.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-    assert.match(msg, /mini-api \(外部运行中, PID /);
+    assert.match(msg, /mini-api \(external, PID /);
     assert.ok(msg.includes(ext1.url));
 
     // 3. 验证另一个独立 ProcessManager shutdown 时绝不误杀外部进程
@@ -361,7 +361,9 @@ test('appendTaskToWorkspace 保留已有 JSONC 注释、防重名并正确格式
   }
 });
 
-test('discoverWorkspaceExternalState 过滤系统/IDE 噪声、拒绝跨 Agent/Shell 误攀爬并支持本地便携命令', async () => {
+test('discoverWorkspaceExternalState 过滤系统/IDE 噪声、拒绝跨 Agent/Shell 误攀爬并支持本地便携命令', {
+  skip: process.platform === 'win32',
+}, async () => {
   assert.equal(isIgnoredUnmanagedCommand('/bin/zsh -l'), true);
   assert.equal(isIgnoredUnmanagedCommand('/Users/roc/go/bin/gopls serve'), true);
   assert.equal(isIgnoredUnmanagedCommand('node /Users/roc/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs'), true);
@@ -490,7 +492,7 @@ test('工作区未配置的其他活跃进程端到端：自动发现、计入�
     assert.equal(manager.getOverview().find((w) => w.workspaceFolder === dir)?.activeCount, 2);
 
     const hookMsg = buildSessionStartOutput(snap).injectSteps?.[0]?.systemMessage?.systemMessage || '';
-    assert.match(hookMsg, /其他外部进程/);
+    assert.match(hookMsg, /unmanaged/);
     assert.ok(hookMsg.includes(pA.url));
 
     // 2. 顶栏「全部停止」(stop-all) 绝不误停未入库的「其他进程」

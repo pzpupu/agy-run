@@ -36,14 +36,14 @@ test('ProcessManager 支持后台就绪检测、并发依赖去重与 PGID 进�
       {
         label: 'shared-init',
         type: 'shell',
-        command: `${process.execPath} -e "const fs=require('fs'); setTimeout(()=>{ fs.appendFileSync('init.log', 'x\\n'); console.log('init done'); }, 180);"`,
+        command: `"${process.execPath}" -e "const fs=require('fs'); setTimeout(()=>{ fs.appendFileSync('init.log', 'x\\n'); console.log('init done'); }, 180);"`,
       },
       {
         label: 'svc-a',
         type: 'shell',
         dependsOn: ['shared-init'],
         isBackground: true,
-        command: `${process.execPath} -e "const {spawn}=require('child_process'); const fs=require('fs'); const grand=spawn(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], {stdio:'ignore'}); fs.writeFileSync('grand.pid', String(grand.pid)); console.log('Local: http://127.0.0.1:4321/'); setInterval(()=>{}, 1000);"`,
+        command: `"${process.execPath}" -e "const {spawn}=require('child_process'); const fs=require('fs'); const grand=spawn(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], {stdio:'ignore'}); fs.writeFileSync('grand.pid', String(grand.pid)); console.log('Local: http://127.0.0.1:4321/'); setInterval(()=>{}, 1000);"`,
         problemMatcher: {
           background: {
             activeOnStart: true,
@@ -56,7 +56,7 @@ test('ProcessManager 支持后台就绪检测、并发依赖去重与 PGID 进�
         type: 'shell',
         dependsOn: ['shared-init'],
         isBackground: true,
-        command: `${process.execPath} -e "console.log('SVC_B_READY'); setInterval(()=>{}, 1000);"`,
+        command: `"${process.execPath}" -e "console.log('SVC_B_READY'); setInterval(()=>{}, 1000);"`,
         problemMatcher: {
           background: {
             endsPattern: 'SVC_B_READY',
@@ -104,7 +104,7 @@ test('ProcessManager 支持 launch.json compound + open-url 联动启停与循�
           label: 'web: dev',
           type: 'shell',
           isBackground: true,
-          command: `${process.execPath} -e "console.log('Local: http://127.0.0.1:5173/admin/'); setInterval(()=>{}, 1000);"`,
+          command: `"${process.execPath}" -e "console.log('Local: http://127.0.0.1:5173/admin/'); setInterval(()=>{}, 1000);"`,
           problemMatcher: { background: { endsPattern: 'Local:\\s+http://' } },
         },
         {
@@ -168,7 +168,7 @@ test('ProcessManager 不将 Sidecar 敏感环境变量透传给项目子进程',
       {
         label: 'dump-env',
         type: 'shell',
-        command: `${process.execPath} -e "console.log(JSON.stringify({tok: process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || null, csrf: process.env.ANTIGRAVITY_CSRF_TOKEN || null}))"`,
+        command: `"${process.execPath}" -e "console.log(JSON.stringify({tok: process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || null, csrf: process.env.ANTIGRAVITY_CSRF_TOKEN || null}))"`,
       },
     ],
   });

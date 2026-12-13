@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadWorkspaceConfig } from '../lib/vscode-config.mjs';
+import { loadWorkspaceConfig, quoteShellArg } from '../lib/vscode-config.mjs';
 
 function withTempWorkspace(setupFn, testFn) {
   const dir = mkdtempSync(join(tmpdir(), 'agy-run-cfg-'));
@@ -191,4 +191,14 @@ test('loadWorkspaceConfig 单文件语法错误时容错并保留另一文件', 
       assert.equal(cfg.items[0].id, 'launch:Script');
     }
   );
+});
+
+test('quoteShellArg 在 Unix 与 Windows 平台分别使用正确转义策略', () => {
+  assert.equal(quoteShellArg('hello world', undefined, 'darwin'), "'hello world'");
+  assert.equal(quoteShellArg("it's", 'strong', 'linux'), "'it'\\''s'");
+  assert.equal(quoteShellArg('hello world', undefined, 'win32'), '"hello world"');
+  assert.equal(quoteShellArg('C:\\Program Files\\node.exe', undefined, 'win32'), '"C:\\Program Files\\node.exe"');
+  assert.equal(quoteShellArg('say "hi"', undefined, 'win32'), '"say \\"hi\\""');
+  assert.equal(quoteShellArg('console.log("a & b")', undefined, 'win32'), '"console.log(\\"a ^& b\\")"');
+  assert.equal(quoteShellArg('', undefined, 'win32'), '""');
 });

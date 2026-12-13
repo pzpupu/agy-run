@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify & Publish GitHub Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify tag matches package.json and plugin.json
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          node -e "
+            const fs = require('fs');
+            const tagVer = process.env.TAG_VER;
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const plugin = JSON.parse(fs.readFileSync('plugin.json', 'utf8'));
+            if (pkg.version !== tagVer || plugin.version !== tagVer) {
+              throw new Error('Tag ' + tagVer + ' does not match package.json (' + pkg.version + ') or plugin.json (' + plugin.version + ')');
+            }
+            console.log('Release version verified: v' + tagVer);
+          "
+        env:
+          TAG_VER: ${{ github.ref_name }}
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Generate SHA256SUMS.txt for installed runtime files
+        run: |
+          node -e "
+            const crypto = require('crypto');
+            const fs = require('fs');
+            const path = require('path');
+            // 与 scripts/install.mjs RUNTIME_ENTRIES 严格对齐，使已安装插件目录可直接 sha256sum -c 校验
+            const entries = ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'README.zh-CN.md', 'assets', 'sidecars', 'lib', 'scripts/session-start.mjs', 'scripts/install.mjs'];
+            const files = [];
+            function walk(p) {
+              const st = fs.statSync(p);
+              if (st.isDirectory()) {
+                for (const name of fs.readdirSync(p).sort()) walk(path.join(p, name));
+              } else {
+                files.push(p.replace(/\\\\/g, '/'));
+              }
+            }
+            for (const e of entries) if (fs.existsSync(e)) walk(e);
+            files.sort();
+            const lines = files.map((f) => {
+              const hash = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+              return hash + '  ' + f;
+            });
+            fs.writeFileSync('SHA256SUMS.txt', lines.join('\n') + '\n', 'utf8');
+            console.log('Generated SHA256SUMS.txt for ' + files.length + ' runtime files');
+          "
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" SHA256SUMS.txt \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

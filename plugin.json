@@ -1,12 +1,18 @@
 {
   "name": "agy-run",
-  "displayName": "快捷命令",
-  "version": "0.2.0",
-  "description": "Lightweight Antigravity side-panel launcher for .vscode/tasks.json and .vscode/launch.json with zero-noise SessionStart status awareness.",
+  "displayName": "agy-run",
+  "version": "0.3.0",
+  "description": "Zero-dependency Antigravity side-panel task launcher for .vscode/tasks.json and .vscode/launch.json with low-intrusion SessionStart awareness.",
   "logo": "assets/logo.svg",
+  "author": {
+    "name": "pzpupu",
+    "url": "https://github.com/pzpupu"
+  },
+  "homepage": "https://github.com/pzpupu/agy-run",
+  "repository": "https://github.com/pzpupu/agy-run",
   "suggestedPrompts": [
-    "Open the 快捷命令 panel to launch project services",
-    "Inspect the latest failed task logs from 快捷命令",
-    "Generate a .vscode/tasks.json for starting this project's services"
+    "Open the agy-run side panel to start this project's dev services",
+    "Inspect the latest failed task logs reported by agy-run",
+    "Generate a .vscode/tasks.json for running this project's services and tests"
   ]
 }

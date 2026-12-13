@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }} / Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Verify manifest & version parity
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const plugin = JSON.parse(fs.readFileSync('plugin.json', 'utf8'));
+            const sidecar = JSON.parse(fs.readFileSync('sidecars/runner/sidecar.json', 'utf8'));
+            const hooks = JSON.parse(fs.readFileSync('hooks.json', 'utf8'));
+            if (pkg.version !== plugin.version) {
+              throw new Error('Version mismatch: package.json=' + pkg.version + ' vs plugin.json=' + plugin.version);
+            }
+            if (plugin.name !== 'agy-run') {
+              throw new Error('Unexpected plugin.json name: ' + plugin.name);
+            }
+            if (!sidecar.has_web_ui || !hooks['agy-run-status']?.SessionStart?.length) {
+              throw new Error('Invalid sidecar.json or hooks.json structure');
+            }
+            console.log('Manifest & version parity OK: v' + plugin.version);
+          "
+
+      - name: Check JS/ESM module syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in lib/*.mjs sidecars/runner/main.mjs sidecars/runner/ui/*.mjs scripts/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Run installer doctor on repo checkout
+        run: node scripts/install.mjs doctor --target . --json

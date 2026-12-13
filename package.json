@@ -1,13 +1,38 @@
 {
   "name": "agy-run",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Antigravity UI sidecar plugin for launching workspace services and commands from .vscode/tasks.json and .vscode/launch.json.",
+  "license": "MIT",
+  "description": "Zero-dependency Antigravity side-panel task launcher for .vscode/tasks.json and .vscode/launch.json with low-intrusion SessionStart awareness.",
+  "author": {
+    "name": "pzpupu",
+    "url": "https://github.com/pzpupu"
+  },
+  "homepage": "https://github.com/pzpupu/agy-run#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pzpupu/agy-run.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pzpupu/agy-run/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "antigravity-plugin",
+    "sidecar",
+    "vscode-tasks",
+    "launch-json",
+    "task-runner",
+    "developer-tools"
+  ],
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test",
     "validate": "agy plugin validate --strict .",
-    "sync": "node scripts/sync-plugin.mjs"
+    "doctor": "node scripts/install.mjs doctor",
+    "install:plugin": "node scripts/install.mjs install",
+    "uninstall:plugin": "node scripts/install.mjs uninstall",
+    "sync": "node scripts/install.mjs install"
   },
   "engines": {
     "node": ">=20.0.0"

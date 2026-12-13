@@ -1,25 +1,170 @@
-# agy-run · 快捷命令
+<div align="center">
 
-将项目 `.vscode/tasks.json` 与 `.vscode/launch.json` 接入 Antigravity 右侧辅助面板的极简、低侵入启动工作台（零 MCP、零全局 Rules、零 Skills）。
+<img src="assets/logo.svg" alt="agy-run logo" width="76" />
 
-## 核心能力
+# agy-run
 
-- **低侵入按需状态感知（`SessionStart` Hook + 纯文本日志镜像）**：空闲项目返回 `{}`（0 token 开销）；仅当当前项目存在运行中或失败任务时，新对话开场自动注入一行紧凑状态摘要及已剥离 ANSI 的本地日志文件路径，模型可直接用内置 `read_file` 排查并避免重复占端口。
-- **默认自动同步状态胶囊与简洁标签标题**：有运行中或失败任务时自动将关键服务/端口与日志路径同步为聊天输入框上方的上下文胶囊（随 SSE 实时刷新，全部空闲后自动移除），侧边栏标签页标题统一显示 `快捷命令(n)`；已启动任务自动置顶至顶部「运行中」区并伴随平滑位移动画；控制台内支持引用选中日志、发送到当前对话或新建独立排查对话。
-- **日志报错一键跳源码编辑器**：自动识别输出中的工作区文件路径与行号（Go/TS/JS/Dart/Python 等），点击通过 `toggleAuxPane` 在 Antigravity 侧边栏打开对应源码。
-- **本地服务 URL 探测与快捷访问**：自动探测输出中的 `localhost` / `127.0.0.1` 地址，支持系统浏览器一键打开或一键复制地址（方便直接粘贴进 Antigravity 内置浏览器或其他工具）。
-- **外部进程自动识别与工作区其他活跃进程纳管**：自动探测同工作区下由单/多对话 Agent 或系统终端启动的同名任务进程及未配置在 `tasks.json` 中的监听/开发监听进程，实时同步端口、支持单条安全停止（顶栏「全部停止」仅停已配置任务，绝不误杀外部临时服务或宿主进程组），并支持一键无损写入 `.vscode/tasks.json`（保留原有 JSONC 注释）或重启接管实时日志。
-- **完整 VS Code 配置支持与可靠连接/进程清理**：支持 JSONC、变量展开、平台覆写、`dependsOn` 并发去重、`problemMatcher.background` 就绪检测、`launch.json`（Go / Flutter / Dart / Chrome / Node / Python / `compounds`），Unix 下按独立进程组（PGID）彻底回收子进程树，服务端与前端双层治理 SSE 连接防止浏览器 HTTP/1.1 连接池耗尽。
+**Zero-dependency, low-intrusion Antigravity side-panel launcher for `.vscode/tasks.json` and `.vscode/launch.json`**
 
-## 开发与本地安装
+[![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#quick-start)
+[![Runtime Deps 0](https://img.shields.io/badge/runtime%20deps-0-38BDF8?style=flat-square&labelColor=0F172A)](#architecture)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#compatibility)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
+
+English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [Features](#features) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+</div>
+
+---
+
+**`agy-run`** brings your repository's `.vscode/tasks.json` and `.vscode/launch.json` into a clean, tactile **Google Antigravity** auxiliary side panel—with **zero MCP servers, zero global Rules, zero Skills, zero runtime dependencies, and zero background network calls**.
+
+<p align="center">
+  <img src="assets/preview-light.png" alt="agy-run side panel in Light mode" width="46%" />
+  &nbsp;&nbsp;
+  <img src="assets/preview-dark.png" alt="agy-run side panel in Dark mode" width="46%" />
+</p>
+
+## Why `agy-run`?
+
+| Plugin Surface | What `agy-run` Ships | Prompt / Context Cost |
+| :--- | :--- | :--- |
+| **UI Sidecar (`1`)** | Tactile side-panel launcher, live ANSI log drawer, URL detection, external process control | `0 tokens` when idle |
+| **`SessionStart` Hook (`1`)** | Returns `{}` when no task is active/failed; injects 1 compact status + log path line only when needed | `0 tokens` on idle projects |
+| **MCP / Rules / Skills (`0`)** | None — the model inspects ANSI-stripped `0600` log files directly with built-in `read_file` | `0` persistent prompt tax |
+
+## Quick Start
+
+**Requirements:** Node.js `>= 20` (zero `npm install`, zero build step).
+
+### One-Line Install (Recommended)
+
+Installs runtime files into `~/.gemini/config/plugins/agy-run` and runs strict manifest validation if the `agy` CLI is available:
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/pzpupu/agy-run/main/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/pzpupu/agy-run/main/install.ps1 | iex
+```
+
+> [!TIP]
+> **Enable in Antigravity Desktop / IDE:** Open **Customizations → Installed**, ensure **`agy-run`** is enabled, and open the **`agy-run`** tab in the right auxiliary pane.
+>
+> **Verify installation anytime:**
+> ```bash
+> node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor
+> ```
+
+<details>
+<summary>More installation methods (direct git clone, local clone, <code>agy</code> CLI, project-scoped team install, dev symlink, ask Antigravity to install)</summary>
+
+#### Direct Clone into Antigravity Plugins Directory
+```bash
+# macOS / Linux
+git clone https://github.com/pzpupu/agy-run.git ~/.gemini/config/plugins/agy-run
+```
+
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/pzpupu/agy-run.git "$env:USERPROFILE\.gemini\config\plugins\agy-run"
+```
+
+#### Local Clone + Installer CLI
+```bash
+git clone https://github.com/pzpupu/agy-run.git
+cd agy-run
+node scripts/install.mjs install
+```
+
+#### Official `agy` CLI
+```bash
+git clone https://github.com/pzpupu/agy-run.git
+agy plugin validate --strict ./agy-run
+agy plugin install ./agy-run
+agy plugin enable agy-run
+```
+
+#### Project-Scoped Install (Share in a Team Repo)
+Installs into `<repo>/.agents/plugins/agy-run`:
+```bash
+node scripts/install.mjs install --project /path/to/your-repo
+```
+
+#### Development Symlink Mode
+UI edits apply immediately on panel refresh:
+```bash
+node scripts/install.mjs install --link
+```
+
+#### Ask Antigravity to Install It
+Paste this prompt into Antigravity:
+```text
+Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run, run `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` to verify the setup, and give me the link to enable agy-run.
+```
+
+</details>
+
+## Features
+
+- **Full VS Code Config Support**: Parses `.vscode/tasks.json` and `.vscode/launch.json` with JSONC comments/trailing commas, variable expansion (`${workspaceFolder}`, `${env:...}`, `${input:...}`), platform overrides (`osx`/`linux`/`windows`), `dependsOn` deduplication, `problemMatcher.background` readiness detection, `compounds`, and launch runners (Go, Flutter/Dart, Node, Python, Chrome/Edge/Firefox URL openers).
+- **Active-First Sorting & Tactile UI**: Running/starting tasks smoothly float to a top **Running** group with FLIP transitions and restart anti-flicker protection. Auto-adapts to Light/Dark host themes (`--ar-*` CSS variable isolation) and `en` / `zh-CN` locales, with compact `agy-run(n)` / `快捷命令(n)` tab pill titles.
+- **38px Live Console Drawer**: ANSI color rendering, stderr-only filter, drag-to-resize & double-click expand, clickable workspace source file links (`file:line` → opens in Antigravity's `fileView`), and one-click log attachment or debug chat fork.
+- **Detected Local URLs**: Automatically extracts `localhost` / `127.0.0.1` URLs from output or listening sockets, with one-click Open in Browser and Copy URL (with check feedback).
+- **Low-Intrusion Agent Awareness**:
+  - Automatically syncs a compact live status capsule above the chat composer while tasks are active or failing (and removes it automatically when idle).
+  - Mirrors ANSI-stripped logs to `0600` plain-text files and injects a single compact `SessionStart` summary only when tasks are running or failed—zero overhead on idle workspaces.
+- **External & Unmanaged Process Adoption (macOS / Linux)**: Automatically detects matching tasks started by Agents or external terminals as well as unmanaged listening servers / dev watchers inside the workspace, supports safe per-item stop, restart-to-attach logs, and lossless comment-preserving save into `.vscode/tasks.json`. Top-bar **Stop All** stops configured tasks only.
+- **Clean Process-Tree & SSE Governance**: Unix process-group (`PGID`) cleanup prevents orphaned ports; dual-layer visibility-aware SSE connection capping (`MAX_SSE_CLIENTS = 4`) prevents Chromium's 6-connection HTTP/1.1 pool from stalling.
+
+## Maintenance & Lifecycle
+
+| Action | Command |
+| :--- | :--- |
+| **Health diagnostics** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` |
+| **Check for updates (read-only)** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update --check` |
+| **Update to latest (verified staging)** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update` |
+| **Check install & Sidecar status** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs status` |
+| **Clean uninstall** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs uninstall` |
+
+> In a local clone, `./install.sh <subcommand>` (macOS/Linux) and `.\install.ps1 <subcommand>` (Windows) forward all subcommands above.
+
+## Compatibility
+
+| Environment | Sidecar Panel | Managed Tasks & Logs | External Process Discovery |
+| :--- | :---: | :---: | :---: |
+| **Antigravity Desktop / IDE (macOS)** | Full | Full (`PGID` cleanup) | Full (`ps` + `lsof`) |
+| **Antigravity Desktop / IDE (Linux)** | Full | Full (`PGID` cleanup) | Full (`ps` + `/proc` + `lsof`) |
+| **Antigravity Desktop / IDE (Windows)** | Full | Full (`taskkill /T /F`) | Degrades gracefully (managed tasks only) |
+| **Antigravity CLI (`agy`)** | N/A (no aux pane) | Hook fail-open (`{}`) | N/A |
+
+## Architecture
+
+| Component | Path | Role |
+| :--- | :--- | :--- |
+| **Plugin Manifest** | [`plugin.json`](plugin.json) | Official Antigravity metadata passing `agy plugin validate --strict` |
+| **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build ES module UI (`index.html`, `styles.css`, `i18n.mjs`, `view-model.mjs`, `app.mjs`) |
+| **Core Engine** | [`lib/`](lib/) | JSONC parser, VS Code config compiler, PGID process manager, external process discovery, runtime bridge |
+| **Session Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` status injection (zero output when idle) |
+| **Installer CLI** | [`scripts/install.mjs`](scripts/install.mjs) | Cross-platform install, symlink dev mode, manual update, `doctor`, and safe uninstall |
+
+## Security & Privacy
+
+`agy-run` runs 100% locally with zero runtime dependencies, zero telemetry, loopback-only `127.0.0.1` binding, constant-time `X-Sidecar-Token` verification, strict `script-src 'self'` CSP, zero `innerHTML`, `0600` runtime/log files, symlink-checked file resolution, and multi-factor verification before terminating external processes. See [SECURITY.md](SECURITY.md) for the full security model and vulnerability reporting policy.
+
+## Development
 
 ```bash
-# 运行全部单元测试与联动测试
-npm test
-
-# 严格校验 Antigravity 插件结构（Sidecar + Hooks）
-npm run validate
-
-# 同步安装到本地 ~/.gemini/config/plugins/agy-run（或直接软链接当前仓库目录）
-npm run sync
+npm test          # Run unit, linkage, UI view-model, and installer tests
+npm run validate  # Run `agy plugin validate --strict .`
+npm run doctor    # Run local installation & runtime health checks
 ```
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © 2026 pzpupu

@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTranslator, detectLocale } from '../sidecars/runner/ui/i18n.mjs';
+import {
+  buildWorkspaceStatusCapsule,
+  compactCommandPreview,
+  computeGroupsLayoutKey,
+  computeStatusSummary,
+  formatTabTitle,
+  getFilteredGroups,
+  hasActiveConversationAgent,
+  isPrioritizedActive,
+} from '../sidecars/runner/ui/view-model.mjs';
+
+test('i18n 自动语言探测与标题格式遵循中英文规则', () => {
+  assert.equal(detectLocale('?lang=en', 'zh-CN'), 'en');
+  assert.equal(detectLocale('?lang=zh-CN', 'en-US'), 'zh-CN');
+  assert.equal(detectLocale('', 'zh-Hans-CN'), 'zh-CN');
+  assert.equal(detectLocale('', 'en-US'), 'en');
+
+  const tEn = createTranslator('en');
+  const tZh = createTranslator('zh-CN');
+  assert.equal(formatTabTitle({ totalActive: 2 }, 'en', tEn), 'agy-run(2)');
+  assert.equal(formatTabTitle({ totalActive: 0 }, 'en', tEn), null);
+  assert.equal(formatTabTitle({ totalActive: 2 }, 'zh-CN', tZh), '快捷命令(2)');
+  assert.equal(formatTabTitle({ totalActive: 0 }, 'zh-CN', tZh), '快捷命令');
+});
+
+test('getFilteredGroups 将已启动项优先置顶、防重启闪烁并保持 runningOnly 顺序一致', () => {
+  const t = createTranslator('en');
+  const snapshot = {
+    workspaceFolder: '/ws/demo',
+    workspaceName: 'demo',
+    files: { tasksJson: '/ws/demo/.vscode/tasks.json' },
+    items: [
+      { id: 'compound:stack', label: 'Stack', kind: 'compound', run: { status: 'stopped', members: [{ id: 'task:api', label: 'API', status: 'stopped' }] } },
+      { id: 'task:web', label: 'Web', kind: 'service', run: { status: 'idle' } },
+      { id: 'task:api', label: 'API', kind: 'service', run: { status: 'stopped' } },
+      { id: 'task:test', label: 'Test', kind: 'task', run: { status: 'running', detectedUrls: ['http://127.0.0.1:8080'] } },
+    ],
+    unmanaged: [
+      { id: 'ext:100', label: 'worker', pid: 100, command: 'node worker.mjs', status: 'running', detectedUrls: [] },
+    ],
+  };
+
+  // compound 处于 restart pending 时，其成员 task:api 也必须保持置顶不闪回下方
+  const pending = new Map([['compound:stack', 'restart']]);
+  assert.equal(isPrioritizedActive(snapshot.items[2], snapshot, pending), true);
+
+  const allGroups = getFilteredGroups({ snapshot, filterKind: 'all', runningOnly: false, pendingActions: pending, t });
+  assert.equal(allGroups[0].key, 'active');
+  assert.deepEqual(
+    allGroups[0].items.map((i) => i.id),
+    ['compound:stack', 'task:api', 'task:test', 'ext:100']
+  );
+  assert.equal(allGroups[1].key, 'service');
+  assert.deepEqual(allGroups[1].items.map((i) => i.id), ['task:web']);
+
+  // runningOnly 模式下顺序必须与顶部 active 组完全一致（零位移切换）
+  const runningOnlyGroups = getFilteredGroups({ snapshot, filterKind: 'all', runningOnly: true, pendingActions: pending, t });
+  assert.equal(runningOnlyGroups.length, 1);
+  assert.deepEqual(runningOnlyGroups[0].items.map((i) => i.id), allGroups[0].items.map((i) => i.id));
+  assert.notEqual(computeGroupsLayoutKey(allGroups), computeGroupsLayoutKey(runningOnlyGroups));
+
+  // 状态汇总：compound 不计入，configuredActive 仅含已配置活跃任务（task:test），totalActive 含 unmanaged
+  const summary = computeStatusSummary(snapshot);
+  assert.equal(summary.configuredActive, 1);
+  assert.equal(summary.unmanagedActive, 1);
+  assert.equal(summary.totalActive, 2);
+
+  // 状态胶囊正确拼装并能识别绑定对话状态
+  const cap = buildWorkspaceStatusCapsule(snapshot, '/ws/demo', t);
+  assert.match(cap.payload.pageTitle, /agy-run · Test:8080, worker/);
+  assert.equal(hasActiveConversationAgent({ conversationId: '', agent: { sendMessage: () => {} } }), false);
+  assert.equal(hasActiveConversationAgent({ conversationId: 'conv-1', agent: { sendMessage: () => {} } }), true);
+  assert.equal(compactCommandPreview('/usr/local/bin/node /ws/demo/scripts/dev.mjs', '.', '/ws/demo'), 'node scripts/dev.mjs');
+});

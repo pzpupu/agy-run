@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in agy-run
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open workspace with .vscode/tasks.json ...
+        2. Click Start on ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output (`node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor`)
+      render: text
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Antigravity Client & Version
+      placeholder: e.g. Antigravity Desktop 2.36 / IDE 2.x

@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProcessManager } from '../lib/process-manager.mjs';
-import { clearRuntimeInfo, readRuntimeInfo, resolveLogDir, writeRuntimeInfo } from '../lib/runtime-bridge.mjs';
+import { clearRuntimeInfo, readRuntimeInfo, resolveLogDir, resolveRuntimeFilePath, writeRuntimeInfo } from '../lib/runtime-bridge.mjs';
 import { startSidecarServer } from '../lib/server.mjs';
+import { buildSessionStartOutput } from '../scripts/session-start.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
@@ -39,8 +40,10 @@ test('runtime-bridge 以 0600 写入且清理时按 PID 防竞态误删', () => 
 
   try {
     writeRuntimeInfo({ port: 43210, token: 'tok-xyz', pid: process.pid }, env);
-    const mode = statSync(runtimeFile).mode & 0o777;
-    assert.equal(mode, 0o600);
+    if (process.platform !== 'win32') {
+      const mode = statSync(runtimeFile).mode & 0o777;
+      assert.equal(mode, 0o600);
+    }
     assert.equal(resolveLogDir(env), join(tmpDir, 'logs'));
 
     const read = readRuntimeInfo(env);
@@ -54,6 +57,16 @@ test('runtime-bridge 以 0600 写入且清理时按 PID 防竞态误删', () => 
     // 匹配 PID 后正常清理
     clearRuntimeInfo(process.pid, env);
     assert.equal(existsSync(runtimeFile), false);
+
+    // 校验 GEMINI_HOME 与自定义 PLUGIN_ROOT 目录名推导
+    const customGemini = join(tmpDir, 'custom-gemini');
+    const customRuntime = join(customGemini, 'antigravity', 'sidecar_data', 'custom-dir-id', 'runner', 'data', 'runtime.json');
+    mkdirSync(dirname(customRuntime), { recursive: true });
+    writeFileSync(customRuntime, '{}', 'utf8');
+    assert.equal(
+      resolveRuntimeFilePath({ GEMINI_HOME: customGemini, PLUGIN_ROOT: join(tmpDir, 'custom-dir-id') }),
+      customRuntime
+    );
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -75,13 +88,13 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
           label: 'api',
           type: 'shell',
           isBackground: true,
-          command: `${process.execPath} -e "console.log('\\x1b[32mBOOT_OK\\x1b[0m Local: http://127.0.0.1:19090/'); setInterval(()=>{}, 1000);"`,
+          command: `"${process.execPath}" -e "console.log('\\x1b[32mBOOT_OK\\x1b[0m Local: http://127.0.0.1:19090/'); setInterval(()=>{}, 1000);"`,
           problemMatcher: { background: { endsPattern: 'BOOT_OK' } },
         },
         {
           label: 'broken',
           type: 'shell',
-          command: `${process.execPath} -e "console.error('boom at src/main.go:1'); process.exit(2);"`,
+          command: `"${process.execPath}" -e "console.error('boom at src/main.go:1'); process.exit(2);"`,
         },
       ],
     })
@@ -102,7 +115,9 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
     const apiRun = await manager.startItem(wsDir, 'task:api');
     assert.equal(apiRun.status, 'ready');
     assert.ok(apiRun.logFile && existsSync(apiRun.logFile));
-    assert.equal(statSync(apiRun.logFile).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') {
+      assert.equal(statSync(apiRun.logFile).mode & 0o777, 0o600);
+    }
     const apiLogText = readFileSync(apiRun.logFile, 'utf8');
     assert.match(apiLogText, /BOOT_OK Local: http:\/\/127\.0\.0\.1:19090\//);
     assert.doesNotMatch(apiLogText, /\u001B\[/);
@@ -116,10 +131,19 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
     // 3. SessionStart Hook 精准注入运行中服务、失败任务及可直接 read_file 的日志路径
     const activeHook = await runHookProcess({ workspacePaths: [wsDir] }, env);
     const injected = activeHook.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-    assert.match(injected, /api \(ready, http:\/\/127\.0\.0\.1:19090\/, 日志: /);
-    assert.match(injected, /最近失败: broken \(进程退出码 2, 日志: /);
+    assert.match(injected, /Running: api \(ready, http:\/\/127\.0\.0\.1:19090\/, log: /);
+    assert.match(injected, /Failed: broken \(.*log: /);
     assert.match(injected, /read_file/);
     assert.doesNotMatch(injected, /agy-run_tasks/);
+
+    // 3b. 多根工作区快照合并输出
+    const multiOut = buildSessionStartOutput([
+      { workspaceName: 'app-a', items: [{ kind: 'service', label: 'api', run: { status: 'running', detectedUrls: ['http://127.0.0.1:8080'] } }], unmanaged: [] },
+      { workspaceName: 'app-b', items: [], unmanaged: [{ label: 'worker', pid: 99, detectedUrls: [] }] },
+    ]);
+    const multiMsg = multiOut.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.match(multiMsg, /Workspace app-a/);
+    assert.match(multiMsg, /Workspace app-b/);
 
     // 4. 清空日志时同步删除磁盘上的日志文件
     const oldBrokenLog = brokenItem.run.logFile;
@@ -133,7 +157,7 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
     );
     const okFile = await okFileRes.json();
     assert.equal(okFile.found, true);
-    assert.equal(okFile.path, join(wsDir, 'src/main.go'));
+    assert.equal(okFile.path, realpathSync(join(wsDir, 'src/main.go')));
 
     const escapeRes = await fetch(
       `http://127.0.0.1:${srv.port}/api/resolve-file?workspace=${encodeURIComponent(wsDir)}&file=../../../../etc/hosts`,
@@ -142,6 +166,20 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
     const escapeFile = await escapeRes.json();
     assert.equal(escapeFile.found, false);
     assert.equal(escapeFile.path, null);
+
+    // 5b. 工作区内指向外部文件的软链接也必须拒绝
+    if (process.platform !== 'win32') {
+      const outsideFile = join(tmpDir, 'outside-secret.txt');
+      writeFileSync(outsideFile, 'secret\n');
+      symlinkSync(outsideFile, join(wsDir, 'src/leak.txt'));
+      const symRes = await fetch(
+        `http://127.0.0.1:${srv.port}/api/resolve-file?workspace=${encodeURIComponent(wsDir)}&file=src/leak.txt`,
+        { headers: { 'X-Sidecar-Token': token } }
+      );
+      const symBody = await symRes.json();
+      assert.equal(symBody.found, false);
+      assert.equal(symBody.path, null);
+    }
 
     await manager.stopItem(wsDir, 'task:api');
   } finally {

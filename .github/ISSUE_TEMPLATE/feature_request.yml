@@ -1,18 +1,18 @@
-name: Feature Request
-description: Suggest an improvement or new capability for agy-run
+name: "Feature Request · 功能建议"
+description: "Suggest an improvement or new capability for agy-run / 提出 agy-run 的功能改进或新能力建议"
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problem or use case
-      description: What workflow problem are you trying to solve?
+      label: "Problem or use case / 使用场景与痛点"
+      description: "What workflow problem are you trying to solve? / 你希望解决什么开发工作流问题？"
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed behavior
-      description: Describe the simplest UX or configuration behavior you expect.
+      label: "Proposed behavior / 期望方案"
+      description: "Describe the simplest UX or configuration behavior you expect / 描述你期望的最简交互方式或配置行为"
     validations:
       required: true

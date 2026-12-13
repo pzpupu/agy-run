@@ -3,7 +3,7 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.5.1] - 2026-12-14
+## [0.6.0] - 2026-12-14
 
 ### Added
 
@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Supports Spring Boot, Java Application (Maven `exec:java` & scope-verified Gradle `run`), Maven, Gradle, Shell Script, npm, Node.js, Go, Python / Django / Flask / FastAPI, Cargo, Makefile, Docker Compose, Flutter (with Windows `flutter.bat` shell fallback), Dart, and `CompoundRunConfigurationType` stacks, passing structured arguments safely via `mode: 'process'` / `ParametersListUtil`-compatible splitting to prevent shell expansion and preserve Windows UNC paths.
 - **Unified hot-reloading, literal external matching & dynamic config menu (`lib/process-manager.mjs`, `lib/external-process.mjs`, `sidecars/runner/ui/`)**:
   - Unified workspace-root manifest watchers and IDE subdir watchers (`.vscode/`, `.run/`, `.idea/`, `.idea/runConfigurations/`), extended `files` snapshot metadata with `ideaConfigs` and `discovered` (preserving `tasksJson` / `launchJson` / `packageJson`), disabled glob expansion on all auto-discovered commands, and upgraded the side-panel config popover to render all detected config files dynamically with zero `innerHTML`.
+- **Redesigned bilingual documentation, refreshed demo GIF & bilingual Issue forms (`README.md`, `README.zh-CN.md`, `assets/demo.gif`, `.github/ISSUE_TEMPLATE/`)**:
+  - Reorganized English and Simplified Chinese READMEs to foreground minimalist zero-intrusion design (`0` MCP/Rules/Skills/deps/idle tokens) and automatic Agent awareness, added an ecosystem/IDE support request entry, refreshed `assets/demo.gif` to showcase multi-ecosystem + JetBrains IDEA discovery with dynamic config switcher and Light/Dark modes, and unified all GitHub Issue templates into single-file EN/zh-CN bilingual forms.
 
 ## [0.5.0] - 2026-12-14
 

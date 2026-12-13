@@ -1,32 +1,33 @@
-name: Bug Report
-description: Report a bug or unexpected behavior in agy-run
+name: "Bug Report · 问题反馈"
+description: "Report a bug or unexpected behavior in agy-run / 反馈 agy-run 的缺陷或异常行为"
 labels: ["bug"]
 body:
   - type: textarea
     id: description
     attributes:
-      label: What happened?
-      description: A concise description of the bug and what you expected to happen.
+      label: "What happened? / 问题描述"
+      description: "A concise description of the bug and expected behavior / 简要描述实际现象与预期行为"
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
-      label: Steps to reproduce
+      label: "Steps to reproduce / 复现步骤"
       placeholder: |
-        1. Open workspace with .vscode/tasks.json ...
+        1. Open workspace with package.json / Makefile / .vscode/tasks.json ...
         2. Click Start on ...
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: Doctor output (`node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor`)
+      label: "Doctor output / 自检输出 (`npx -y agy-run doctor`)"
+      description: "Or offline: `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor`"
       render: text
   - type: dropdown
     id: os
     attributes:
-      label: Operating System
+      label: "Operating System / 操作系统"
       options:
         - macOS
         - Linux
@@ -36,5 +37,5 @@ body:
   - type: input
     id: client
     attributes:
-      label: Antigravity Client & Version
-      placeholder: e.g. Antigravity Desktop 2.36 / IDE 2.x
+      label: "Antigravity Client & Version / Antigravity 客户端与版本"
+      placeholder: "e.g. Antigravity Desktop 2.36 / IDE 2.x"

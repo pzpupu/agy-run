@@ -1,0 +1,28 @@
+name: "Ecosystem / IDE Support · 新生态 / IDE 支持"
+description: "Request zero-config auto-discovery for a new manifest, build tool, or IDE / 请求支持新的项目清单、构建工具或 IDE 配置"
+title: "[Ecosystem]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: target
+    attributes:
+      label: "Ecosystem, build tool, or IDE / 生态、构建工具或 IDE"
+      description: "Name of the ecosystem, manifest file, or IDE format / 填写生态名称、配置文件名或 IDE 配置格式"
+      placeholder: "e.g. mise.toml / build.zig / mix.exs / Nx / Xcode"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: "Example manifest or config file / 示例配置文件"
+      description: "Paste a minimal real-world snippet showing how runnable commands are declared / 贴出精简的真实配置片段，说明启动命令如何声明"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: "Expected commands & classification / 期望识别的命令与分类"
+      description: "List expected shell commands, Service (long-running) vs Task (one-shot), and toolchain or lockfile rules / 列出期望生成的命令、服务（常驻）或命令（一次性）分类及工具链/锁文件探测规则"
+    validations:
+      required: true

@@ -11,7 +11,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const uiHtmlPath = resolve(__dirname, '../sidecars/runner/ui/index.html');
 
 test('Sidecar HTTP 服务校验 token、提供 API 与 SSE 实时推送', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vscode-tasks-srv-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-srv-'));
   mkdirSync(join(dir, '.vscode'), { recursive: true });
   writeFileSync(
     join(dir, '.vscode/tasks.json'),
@@ -44,7 +44,7 @@ test('Sidecar HTTP 服务校验 token、提供 API 与 SSE 实时推送', async 
     // 1. 静态页面可访问
     const htmlRes = await fetch(`${base}/`);
     assert.equal(htmlRes.status, 200);
-    assert.match(await htmlRes.text(), /VS Code Tasks/);
+    assert.match(await htmlRes.text(), /快捷命令/);
 
     // 2. 无 token 访问 API 被拒绝
     const unauthRes = await fetch(`${base}/api/workspace?path=${encodeURIComponent(dir)}`);

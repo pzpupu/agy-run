@@ -1,25 +1,25 @@
-# VS Code Tasks for Antigravity
+# agy-run · 快捷命令
 
-在 Antigravity 辅助面板中一键启动、停止、重启并监控当前项目 `.vscode/tasks.json` 与 `.vscode/launch.json` 配置的服务与命令。
+将项目 `.vscode/tasks.json` 与 `.vscode/launch.json` 升级为 **Antigravity 双向联动工作台**：在右侧辅助面板一键启停与监控本地服务的同时，让 Antigravity Agent 通过共享 MCP 工具与生命周期钩子直接感知、重启并排查同一套运行中的服务进程。
 
-## 核心特性
+## 核心联动能力
 
-- **自动跟随工作区切换**：基于 Antigravity `sidecar_sdk` 实时感知当前对话工作区，切换项目自动切换任务列表，同时保留其他项目正在运行的后台服务状态。
-- **零 Token 消耗与常驻保活**：独立本地 Sidecar 进程托管子进程，切换或关闭面板不中断已启动服务。
-- **完整解析 `.vscode/tasks.json`**：支持 JSONC（注释与尾逗号）、`${workspaceFolder}`/`${env:...}`/`${input:...}` 变量展开、平台覆写（`osx`/`linux`/`windows`）、`dependsOn`/`dependsOrder` 依赖去重编排、`isBackground` + `problemMatcher.background.endsPattern` 就绪检测与原生复合任务。
-- **兼容 `.vscode/launch.json`**：将 `go`、`dart`/`flutter`、`chrome`/`edge`（联动 `preLaunchTask` 打开浏览器）、`node`、`python` 及 `compounds` 组合栈映射为一键非调试快速启动。
-- **干净终止进程树**：Unix 下基于独立进程组（PGID）终止子进程树，防止 `go run` / `npm run dev` 残留孤儿进程占用端口；Sidecar 退出时自动清理全部托管进程。
-- **实时终端日志与对话联动**：SSE 流式输出、ANSI 颜色着色、本地 URL 自动识别一键打开、支持一键将报错日志发送到当前对话排查。
+- **UI 面板 ↔ Agent 共享进程真相源（MCP Server）**：Sidecar 与内嵌 `agy-run_tasks` MCP Server 共享同一组受控子进程（`list_tasks`、`start_task`、`restart_task`、`stop_task`、`stop_all_tasks`、`get_task_logs`）。Agent 改完代码可直接调 `restart_task` 等待服务就绪，右侧面板实时亮灯并同步输出日志；用户在面板手动拉起的服务，Agent 也能直接查状态与日志，避免重复占端口。
+- **开场自动状态感知（`SessionStart` Hook + 规则）**：新对话启动时若当前项目存在运行中或失败的托管服务，自动注入一行紧凑快照，Agent 开场即掌握已启动服务、端口与报错；无活跃任务时零上下文开销。
+- **日志报错一键跳源码编辑器**：自动识别日志中的工作区文件路径与行号（Go/TS/JS/Dart/Python 等），点击直接通过 `toggleAuxPane` 在 Antigravity 侧边栏打开对应源码。
+- **无打扰上下文引用与独立排错对话**：支持把日志选区或最近报错通过 `addArtifactComment` 挂成聊天输入框上方的上下文胶囊，也支持一键发给当前对话或通过 `startConversation` 新开独立后台对话专职排错。
+- **本地服务 URL × 内置浏览器预览**：自动探测输出中的 `localhost` / `127.0.0.1` 地址，既可外部浏览器打开，也可一键交由 Antigravity 内置浏览器打开检查。
+- **完整 VS Code 配置支持与干净进程树清理**：支持 JSONC、变量展开、平台覆写、`dependsOn` 并发去重、`problemMatcher.background` 就绪检测、`launch.json`（Go / Flutter / Dart / Chrome / Node / Python / `compounds`），Unix 下按独立进程组（PGID）彻底回收子进程树。
 
 ## 开发与本地安装
 
 ```bash
-# 运行全部单元测试
+# 运行全部单元测试与联动集成测试
 npm test
 
-# 校验 Antigravity 插件清单
+# 严格校验 Antigravity 插件结构（含 Sidecar、MCP、Hooks、Rules、Skills）
 npm run validate
 
-# 同步安装到本地 ~/.gemini/config/plugins/vscode-tasks
+# 同步安装到本地 ~/.gemini/config/plugins/agy-run
 npm run sync
 ```

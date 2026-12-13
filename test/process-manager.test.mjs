@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ProcessManager, extractLocalUrls } from '../lib/process-manager.mjs';
 
 function makeWorkspace(tasksConfig, launchConfig = null) {
-  const dir = mkdtempSync(join(tmpdir(), 'vscode-tasks-pm-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-pm-'));
   mkdirSync(join(dir, '.vscode'), { recursive: true });
   writeFileSync(join(dir, '.vscode/tasks.json'), JSON.stringify(tasksConfig, null, 2));
   if (launchConfig) {

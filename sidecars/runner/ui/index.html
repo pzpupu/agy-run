@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VS Code Tasks</title>
+  <title>快捷命令</title>
   <script src="/preload.js"></script>
   <style>
     :root {
@@ -408,13 +408,20 @@
       margin-top: 2px;
     }
 
+    .url-group {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 4px;
+      background: rgba(37, 99, 235, 0.12);
+      overflow: hidden;
+      max-width: 100%;
+    }
+
     .url-chip {
       display: inline-flex;
       align-items: center;
       gap: 3px;
       padding: 1px 6px;
-      border-radius: 4px;
-      background: rgba(37, 99, 235, 0.12);
       color: var(--brand);
       font-family: var(--mono);
       font-size: 10.5px;
@@ -423,7 +430,26 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .url-chip:hover { background: rgba(37, 99, 235, 0.22); }
+    .url-chip:hover { background: rgba(37, 99, 235, 0.18); }
+
+    .url-preview-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 5px;
+      color: var(--brand);
+      border-left: 1px solid rgba(37, 99, 235, 0.22);
+    }
+    .url-preview-btn:hover { background: rgba(37, 99, 235, 0.22); }
+
+    .log-file-link {
+      color: #60a5fa;
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .log-file-link:hover { text-decoration-style: solid; }
 
     .task-btns {
       display: flex;
@@ -559,8 +585,11 @@
         <button id="otherWsBtn" class="other-ws-pill" hidden title="其他工作区仍有运行中的服务"></button>
       </div>
       <div class="actions">
-        <button id="openConfigBtn" class="icon-btn" title="在侧边栏打开 .vscode/tasks.json" hidden>
+        <button id="openTasksBtn" class="icon-btn" title="在侧边栏打开 .vscode/tasks.json" hidden>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </button>
+        <button id="openLaunchBtn" class="icon-btn" title="在侧边栏打开 .vscode/launch.json" hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
         </button>
         <button id="reloadBtn" class="icon-btn" title="刷新配置">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -598,8 +627,14 @@
           </div>
         </div>
         <div class="actions">
-          <button id="sendToChatBtn" class="icon-btn" hidden title="将任务状态与末尾日志发送到当前对话排查">
+          <button id="attachContextBtn" class="icon-btn" hidden title="引用选中日志或最近输出到聊天输入框">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <button id="sendToChatBtn" class="icon-btn" hidden title="立即发送到当前对话排查">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button id="forkDebugBtn" class="icon-btn" hidden title="新建独立后台对话排查此任务">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
           </button>
           <button id="followBtn" class="icon-btn active" title="自动滚动到底部">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
@@ -659,6 +694,7 @@
         search: '',
         selectedId: null,
         logsById: new Map(),
+        attachedCommentIds: new Set(),
         autoFollow: true,
         drawerExpanded: false,
         sseAbort: null,
@@ -671,7 +707,8 @@
         runningPill: document.getElementById('runningPill'),
         runningCount: document.getElementById('runningCount'),
         otherWsBtn: document.getElementById('otherWsBtn'),
-        openConfigBtn: document.getElementById('openConfigBtn'),
+        openTasksBtn: document.getElementById('openTasksBtn'),
+        openLaunchBtn: document.getElementById('openLaunchBtn'),
         reloadBtn: document.getElementById('reloadBtn'),
         stopAllBtn: document.getElementById('stopAllBtn'),
         toolbar: document.getElementById('toolbar'),
@@ -687,7 +724,9 @@
         drawerDot: document.getElementById('drawerDot'),
         drawerName: document.getElementById('drawerName'),
         drawerMeta: document.getElementById('drawerMeta'),
+        attachContextBtn: document.getElementById('attachContextBtn'),
         sendToChatBtn: document.getElementById('sendToChatBtn'),
+        forkDebugBtn: document.getElementById('forkDebugBtn'),
         followBtn: document.getElementById('followBtn'),
         copyLogsBtn: document.getElementById('copyLogsBtn'),
         clearLogsBtn: document.getElementById('clearLogsBtn'),
@@ -777,9 +816,79 @@
           { tag: 'line', attrs: { x1: '10', y1: '14', x2: '21', y2: '3' } },
         ], 11);
       }
+      function iconPreview() {
+        return createSvg([
+          { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
+          { tag: 'line', attrs: { x1: '3', y1: '12', x2: '21', y2: '12' } },
+          { tag: 'path', attrs: { d: 'M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18' } },
+        ], 10);
+      }
+
+      // 匹配日志中的源码文件位置（如 path/to/file.go:42:10），点击跳转 Antigravity 侧边栏编辑器
+      const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)\.(?:go|ts|tsx|js|jsx|mjs|cjs|py|dart|rs|java|kt|swift|c|cc|cpp|h|css|scss|vue|svelte|json|yaml|yml|toml|sql|sh))(?::(\d+)(?::(\d+))?)?/g;
+
+      async function openSourceLocation(rawFile) {
+        if (!state.activeWorkspace || !window.sidecar?.ui?.toggleAuxPane) return;
+        const item = getSelectedItem();
+        const cwd = item?.relativeCwd || '.';
+        try {
+          const qs = `workspace=${encodeURIComponent(state.activeWorkspace)}&file=${encodeURIComponent(rawFile)}&cwd=${encodeURIComponent(cwd)}`;
+          const res = await apiFetch(`/api/resolve-file?${qs}`);
+          const data = await res.json();
+          if (res.ok && data.found && data.path) {
+            window.sidecar.ui.toggleAuxPane({ tabType: 'fileView', uri: pathToUri(data.path) });
+            return;
+          }
+          showToast(`未找到文件: ${rawFile}`);
+        } catch {
+          showToast(`无法定位文件: ${rawFile}`);
+        }
+      }
+
+      function appendSegmentWithFileLinks(parent, text, color, bold) {
+        if (!text) return;
+        const canJump = Boolean(window.sidecar?.ui?.toggleAuxPane);
+        const makeTextNode = (chunk) => {
+          if (!color && !bold) return document.createTextNode(chunk);
+          const span = document.createElement('span');
+          if (color) span.style.color = color;
+          if (bold) span.style.fontWeight = '600';
+          span.textContent = chunk;
+          return span;
+        };
+
+        if (!canJump) {
+          parent.appendChild(makeTextNode(text));
+          return;
+        }
+
+        FILE_LOC_REGEX.lastIndex = 0;
+        let last = 0;
+        let m;
+        while ((m = FILE_LOC_REGEX.exec(text)) !== null) {
+          if (m.index > last) {
+            parent.appendChild(makeTextNode(text.slice(last, m.index)));
+          }
+          const fullToken = m[0];
+          const filePath = m[1];
+          const link = document.createElement('span');
+          link.className = 'log-file-link';
+          link.title = `在侧边栏打开 ${filePath}`;
+          link.textContent = fullToken;
+          link.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void openSourceLocation(filePath);
+          });
+          parent.appendChild(link);
+          last = FILE_LOC_REGEX.lastIndex;
+        }
+        if (last < text.length) {
+          parent.appendChild(makeTextNode(text.slice(last)));
+        }
+      }
 
       /**
-       * 安全解析单行 ANSI SGR 色彩码，仅通过 DOM API 拼接文本节点。
+       * 安全解析单行 ANSI SGR 色彩码，仅通过 DOM API 拼接文本节点与源码跳转链接。
        */
       function renderAnsiLine(entry) {
         const lineEl = document.createElement('div');
@@ -790,22 +899,9 @@
         let color = null;
         let bold = false;
 
-        const appendSpan = (text) => {
-          if (!text) return;
-          if (!color && !bold) {
-            lineEl.appendChild(document.createTextNode(text));
-            return;
-          }
-          const span = document.createElement('span');
-          if (color) span.style.color = color;
-          if (bold) span.style.fontWeight = '600';
-          span.textContent = text;
-          lineEl.appendChild(span);
-        };
-
         let match;
         while ((match = regex.exec(raw)) !== null) {
-          appendSpan(raw.slice(lastIndex, match.index));
+          appendSegmentWithFileLinks(lineEl, raw.slice(lastIndex, match.index), color, bold);
           const codes = (match[1] || '0').split(';').map((n) => parseInt(n, 10) || 0);
           for (const code of codes) {
             if (code === 0) { color = null; bold = false; }
@@ -816,7 +912,7 @@
           }
           lastIndex = regex.lastIndex;
         }
-        appendSpan(raw.slice(lastIndex));
+        appendSegmentWithFileLinks(lineEl, raw.slice(lastIndex), color, bold);
         return lineEl;
       }
 
@@ -837,7 +933,7 @@
 
       function syncTabTitle(activeCount) {
         if (window.sidecar?.ui?.setTabTitle) {
-          window.sidecar.ui.setTabTitle(activeCount > 0 ? `Tasks (${activeCount})` : null);
+          window.sidecar.ui.setTabTitle(activeCount > 0 ? `快捷命令 (${activeCount})` : null);
         }
       }
 
@@ -884,9 +980,11 @@
           el.otherWsBtn.hidden = true;
         }
 
-        const configFile = snap?.files?.tasksJson || snap?.files?.launchJson;
-        el.openConfigBtn.hidden = !configFile || !window.sidecar?.ui?.toggleAuxPane;
-        el.openConfigBtn.dataset.path = configFile || '';
+        const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
+        el.openTasksBtn.hidden = !(canOpenPane && snap?.files?.tasksJson);
+        el.openTasksBtn.dataset.path = snap?.files?.tasksJson || '';
+        el.openLaunchBtn.hidden = !(canOpenPane && snap?.files?.launchJson);
+        el.openLaunchBtn.dataset.path = snap?.files?.launchJson || '';
       }
 
       function renderToolbar() {
@@ -1076,21 +1174,41 @@
           main.appendChild(sub);
         }
 
-        // 探测到的本地 URL 一键打开
+        // 探测到的本地 URL：支持外部浏览器打开，及一键交由 Antigravity 内置浏览器预览
         const urls = run.detectedUrls || [];
         if (urls.length > 0 && (running || item.openUrl || run.status === 'succeeded')) {
           const urlRow = document.createElement('div');
           urlRow.className = 'url-row';
           for (const u of urls) {
+            const grp = document.createElement('span');
+            grp.className = 'url-group';
             const ub = document.createElement('button');
             ub.className = 'url-chip';
-            ub.title = `打开 ${u}`;
+            ub.title = `在系统浏览器打开 ${u}`;
             ub.textContent = u.replace(/^https?:\/\//i, '');
             ub.addEventListener('click', (e) => {
               e.stopPropagation();
               void openUrl(u);
             });
-            urlRow.appendChild(ub);
+            grp.appendChild(ub);
+
+            if (window.sidecar?.agent?.sendMessage) {
+              const pb = document.createElement('button');
+              pb.className = 'url-preview-btn';
+              pb.title = `在 Antigravity 内置浏览器预览 ${u}`;
+              pb.appendChild(iconPreview());
+              pb.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                try {
+                  await window.sidecar.agent.sendMessage(`请在内置浏览器中打开并查看本地服务页面 ${u}（由 VS Code 任务「${item.label}」提供）。`);
+                  showToast('已请求内置浏览器预览');
+                } catch (err) {
+                  showToast(`触发预览失败: ${err.message}`);
+                }
+              });
+              grp.appendChild(pb);
+            }
+            urlRow.appendChild(grp);
           }
           main.appendChild(urlRow);
         }
@@ -1157,7 +1275,12 @@
         el.drawerMeta.textContent = metaParts.join(' · ');
 
         const logs = state.logsById.get(item.id) || [];
-        el.sendToChatBtn.hidden = !(window.sidecar?.agent?.sendMessage && (run.status === 'failed' || logs.length > 0));
+        const hasContext = run.status === 'failed' || logs.length > 0;
+        const commentId = `agy-run:${item.id}`;
+        el.attachContextBtn.hidden = !(window.sidecar?.conversationId && window.sidecar?.ui?.addArtifactComment && hasContext);
+        el.attachContextBtn.classList.toggle('active', state.attachedCommentIds.has(commentId));
+        el.sendToChatBtn.hidden = !(window.sidecar?.agent?.sendMessage && hasContext);
+        el.forkDebugBtn.hidden = !(window.sidecar?.agent?.startConversation && hasContext);
       }
 
       function renderDrawerLogs() {
@@ -1362,6 +1485,14 @@
           }
           return;
         }
+        if (eventName === 'agent-action' && payload.workspaceFolder === state.activeWorkspace) {
+          const verb = payload.action === 'restart' ? '重启' : payload.action === 'stop' ? '停止' : '启动';
+          showToast(`Agent 正在${verb} ${payload.label}`);
+          if ((payload.action === 'start' || payload.action === 'restart') && !state.selectedId) {
+            void selectTask(payload.id);
+          }
+          return;
+        }
         if (eventName === 'log' && payload.workspaceFolder === state.activeWorkspace) {
           let logs = state.logsById.get(payload.id);
           if (!logs) {
@@ -1389,12 +1520,14 @@
         }
       });
 
-      el.openConfigBtn.addEventListener('click', () => {
-        const p = el.openConfigBtn.dataset.path;
-        if (p && window.sidecar?.ui?.toggleAuxPane) {
-          window.sidecar.ui.toggleAuxPane({ tabType: 'fileView', uri: pathToUri(p) });
-        }
-      });
+      for (const btn of [el.openTasksBtn, el.openLaunchBtn]) {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.path;
+          if (p && window.sidecar?.ui?.toggleAuxPane) {
+            window.sidecar.ui.toggleAuxPane({ tabType: 'fileView', uri: pathToUri(p) });
+          }
+        });
+      }
 
       el.stopAllBtn.addEventListener('click', async () => {
         if (!state.activeWorkspace) return;
@@ -1463,12 +1596,49 @@
         renderDrawerHeader();
       });
 
+      function buildTaskContextPayload(item, maxLines = 50) {
+        const selected = String(window.getSelection?.()?.toString() || '').trim();
+        const logs = (state.logsById.get(item.id) || []).slice(-maxLines);
+        const stripped = logs.map((l) => String(l.text || '').replace(/\u001B\[[0-9;]*m/g, '')).join('\n');
+        const snippet = selected || stripped;
+        const urls = item.run?.detectedUrls?.length ? `，URL: ${item.run.detectedUrls.join(', ')}` : '';
+        const errPart = item.run?.error ? `（${item.run.error}）` : '';
+        return {
+          snippet,
+          summary: `VS Code 任务「${item.label}」(${item.id}) 状态: ${item.run?.status || 'idle'}${errPart}${urls}`,
+        };
+      }
+
+      el.attachContextBtn.addEventListener('click', () => {
+        const item = getSelectedItem();
+        if (!item || !window.sidecar?.ui?.addArtifactComment) return;
+        const commentId = `agy-run:${item.id}`;
+        const { snippet, summary } = buildTaskContextPayload(item, 40);
+        const configUri = pathToUri(state.snapshot?.files?.tasksJson || state.snapshot?.files?.launchJson || state.activeWorkspace || '');
+        const payload = {
+          id: commentId,
+          uri: configUri,
+          pageTitle: `快捷命令 · ${item.label}`,
+          selection: snippet.slice(0, 4000) || summary,
+          comment: `${summary}\n\n\`\`\`text\n${snippet.slice(0, 4000)}\n\`\`\``,
+          sidecarViewLink: 'sidecar://agy-run/runner/',
+        };
+        if (state.attachedCommentIds.has(commentId) && window.sidecar.ui.replaceArtifactComment) {
+          window.sidecar.ui.replaceArtifactComment(payload);
+          showToast('已更新输入框上下文');
+        } else {
+          window.sidecar.ui.addArtifactComment(payload);
+          state.attachedCommentIds.add(commentId);
+          renderDrawerHeader();
+          showToast('已附加到聊天输入框');
+        }
+      });
+
       el.sendToChatBtn.addEventListener('click', async () => {
         const item = getSelectedItem();
         if (!item || !window.sidecar?.agent?.sendMessage) return;
-        const logs = (state.logsById.get(item.id) || []).slice(-60);
-        const stripped = logs.map((l) => String(l.text || '').replace(/\u001B\[[0-9;]*m/g, '')).join('\n');
-        const msg = `VS Code 任务「${item.label}」状态为 ${item.run?.status || 'unknown'}${item.run?.error ? `（${item.run.error}）` : ''}，请帮我排查以下末尾日志：\n\n\`\`\`text\n${stripped}\n\`\`\``;
+        const { snippet, summary } = buildTaskContextPayload(item, 60);
+        const msg = `${summary}，请结合以下输出协助排查或处理：\n\n\`\`\`text\n${snippet}\n\`\`\``;
         try {
           await window.sidecar.agent.sendMessage(msg);
           showToast('已发送到当前对话');
@@ -1476,6 +1646,27 @@
           showToast(`发送失败: ${err.message}`);
         }
       });
+
+      el.forkDebugBtn.addEventListener('click', async () => {
+        const item = getSelectedItem();
+        if (!item || !window.sidecar?.agent?.startConversation) return;
+        const { snippet, summary } = buildTaskContextPayload(item, 80);
+        const msg = `${summary}。请排查问题根因；修改代码后可直接调用 agy-run_tasks 的 restart_task("${item.id}") 重启验证。\n\n\`\`\`text\n${snippet}\n\`\`\``;
+        try {
+          await window.sidecar.agent.startConversation(msg, `排查 ${item.label}`);
+          showToast('已新建独立排查对话');
+        } catch (err) {
+          showToast(`新建对话失败: ${err.message}`);
+        }
+      });
+
+      if (window.sidecar?.ui?.onArtifactCommentRemoved) {
+        window.sidecar.ui.onArtifactCommentRemoved((removedId) => {
+          if (state.attachedCommentIds.delete(removedId)) {
+            renderDrawerHeader();
+          }
+        });
+      }
 
       el.genConfigBtn.addEventListener('click', async () => {
         if (!window.sidecar?.agent?.sendMessage) return;

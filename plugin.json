@@ -1,12 +1,12 @@
 {
-  "name": "vscode-tasks",
-  "displayName": "VS Code Tasks",
-  "version": "0.1.0",
-  "description": "Side-panel UI launcher for one-click starting, stopping, and monitoring workspace services defined in .vscode/tasks.json and .vscode/launch.json.",
+  "name": "agy-run",
+  "displayName": "快捷命令",
+  "version": "0.2.0",
+  "description": "Two-way Antigravity Tasks workbench: side-panel UI, shared MCP tools, and SessionStart status awareness for .vscode/tasks.json and .vscode/launch.json.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open the VS Code Tasks panel for this project",
-    "Generate a .vscode/tasks.json for starting this project's services",
-    "Inspect my .vscode/tasks.json and .vscode/launch.json configuration"
+    "Open the VS Code Tasks panel and show currently running services",
+    "Restart the backend service via VS Code Tasks and verify it is ready",
+    "Generate a .vscode/tasks.json for starting this project's services"
   ]
 }

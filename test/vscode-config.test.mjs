@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { loadWorkspaceConfig } from '../lib/vscode-config.mjs';
 
 function withTempWorkspace(setupFn, testFn) {
-  const dir = mkdtempSync(join(tmpdir(), 'vscode-tasks-cfg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-cfg-'));
   try {
     mkdirSync(join(dir, '.vscode'), { recursive: true });
     setupFn(dir);

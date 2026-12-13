@@ -1,6 +1,6 @@
 {
-  "name": "vscode-tasks",
-  "version": "0.1.0",
+  "name": "agy-run",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Antigravity UI sidecar plugin for launching workspace services and commands from .vscode/tasks.json and .vscode/launch.json.",

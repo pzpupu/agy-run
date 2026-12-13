@@ -7,6 +7,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProcessManager } from '../../lib/process-manager.mjs';
+import { clearRuntimeInfo, writeRuntimeInfo } from '../../lib/runtime-bridge.mjs';
 import { startSidecarServer } from '../../lib/server.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -14,25 +15,29 @@ const uiHtmlPath = join(__dirname, 'ui', 'index.html');
 
 const port = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
-  console.error('[vscode-tasks] 无效的 ANTIGRAVITY_SIDECAR_WEB_PORT');
+  console.error('[agy-run] 无效的 ANTIGRAVITY_SIDECAR_WEB_PORT');
   process.exit(1);
 }
 
 const manager = new ProcessManager();
+const token = process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || '';
 const { port: boundPort, close } = await startSidecarServer({
   manager,
   uiHtmlPath,
   port,
+  token,
 });
 
-console.log(`[vscode-tasks] sidecar listening on 127.0.0.1:${boundPort}`);
+writeRuntimeInfo({ port: boundPort, token, pid: process.pid });
+console.log(`[agy-run] sidecar listening on 127.0.0.1:${boundPort}`);
 
 let shuttingDown = false;
 async function handleShutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[vscode-tasks] received ${signal}, cleaning up running tasks...`);
+  console.log(`[agy-run] received ${signal}, cleaning up running tasks...`);
   try {
+    clearRuntimeInfo(process.pid);
     await manager.shutdown();
     await close();
   } finally {

@@ -1,0 +1,11 @@
+{
+  "agy-run-status": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./scripts/session-start.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

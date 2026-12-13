@@ -461,6 +461,10 @@
 
     .section { margin-bottom: 16px; }
     .section:last-child { margin-bottom: 0; }
+    .section[data-group="active"]:not(:last-child) {
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--ar-line);
+    }
 
     .section-title {
       font-size: 11.5px;
@@ -471,6 +475,22 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+    }
+    .section[data-group="active"] .section-title {
+      color: var(--ar-muted-strong);
+    }
+    .section-title-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .section-active-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ar-ok-dot);
+      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ar-ok-dot) 24%, transparent);
+      flex-shrink: 0;
     }
     .section-count {
       font-family: var(--ar-mono);
@@ -495,6 +515,14 @@
       background: var(--ar-card-bg);
       cursor: pointer;
       transition: background 180ms var(--ar-ease-out), border-color 180ms var(--ar-ease-out), box-shadow 180ms var(--ar-ease-out);
+    }
+    .task-card.reordering {
+      transition: transform 260ms var(--ar-ease-out), opacity 220ms var(--ar-ease-out), background 180ms var(--ar-ease-out), border-color 180ms var(--ar-ease-out), box-shadow 180ms var(--ar-ease-out);
+      will-change: transform;
+    }
+    .task-card.reordering-elevated {
+      position: relative;
+      z-index: 2;
     }
     .task-card:hover {
       background: var(--ar-card-hover);
@@ -1425,7 +1453,9 @@
         stderrOnly: false,
         attachedCommentIds: new Set(),
         lastSyncedStatusKey: '',
-        pendingActions: new Set(),
+        pendingActions: new Map(),
+        lastRenderedLayoutKey: '',
+        lastRenderedWorkspace: null,
         autoFollow: true,
         drawerExpanded: false,
         configMenuOpen: false,
@@ -1459,6 +1489,7 @@
         filterBar: document.getElementById('filterBar'),
         warningsBar: document.getElementById('warningsBar'),
         warningsText: document.getElementById('warningsText'),
+        listScroll: document.getElementById('listScroll'),
         emptyState: document.getElementById('emptyState'),
         emptyTitle: document.getElementById('emptyTitle'),
         emptySub: document.getElementById('emptySub'),
@@ -1922,16 +1953,86 @@
         }
       }
 
+      const KIND_ORDER = new Map(GROUP_DEFS.map((g, idx) => [g.kind, idx]));
+
+      /**
+       * 判断任务当前是否应优先置顶：
+       * - 已处于 starting / running / ready / stopping 的活跃态；
+       * - 前端刚触发 start / restart 尚未落定（避免重启经历 stopped 瞬间闪回下方再跳回）；
+       * - 所属父组合栈正在 restart 时，其成员在切换瞬间同样保持置顶。
+       */
+      function isPrioritizedActive(item) {
+        if (!item) return false;
+        if (isActive(getEffectiveStatus(item))) return true;
+        const pending = state.pendingActions.get(item.id);
+        if (pending === 'start' || pending === 'restart') return true;
+        const items = state.snapshot?.items || [];
+        for (const candidate of items) {
+          if (candidate.kind === 'compound' && state.pendingActions.get(candidate.id) === 'restart') {
+            const members = candidate.run?.members;
+            if (Array.isArray(members) && members.some((m) => m.id === item.id)) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      /**
+       * 按当前筛选条件生成展示分组，并将已启动项优先排到上方：
+       * - 「全部」视图下：将所有已启动项聚合置顶至「运行中」分组（组内按 组合栈 > 服务 > 命令 > 其他进程 与配置原序稳定排序），未启动项按原分类保留在下方；
+       * - 「仅看运行中」模式下：与顶部「运行中」顺序完全一致，切换时顶部卡片零位移；
+       * - 单一分类视图下：在分类内将已启动项排至上方，未启动项保持配置原序顺延。
+       */
       function getFilteredGroups() {
         const allItems = getAllViewItems();
         const filtered = allItems.filter((item) => {
-          if (state.runningOnly && !isActive(getEffectiveStatus(item))) return false;
+          if (state.runningOnly && !isPrioritizedActive(item)) return false;
           if (state.filterKind !== 'all' && item.kind !== state.filterKind) return false;
           return true;
         });
-        return GROUP_DEFS
-          .map((g) => ({ ...g, items: filtered.filter((i) => i.kind === g.kind) }))
-          .filter((g) => g.items.length > 0);
+        if (filtered.length === 0) return [];
+
+        if (state.filterKind !== 'all') {
+          const def = GROUP_DEFS.find((g) => g.kind === state.filterKind);
+          if (!def) return [];
+          const activeItems = [];
+          const inactiveItems = [];
+          for (const item of filtered) {
+            if (isPrioritizedActive(item)) activeItems.push(item);
+            else inactiveItems.push(item);
+          }
+          return [{ ...def, key: def.kind, items: [...activeItems, ...inactiveItems] }];
+        }
+
+        const activeItems = [];
+        const inactiveByKind = new Map(GROUP_DEFS.map((g) => [g.kind, []]));
+        for (const item of filtered) {
+          if (isPrioritizedActive(item)) {
+            activeItems.push(item);
+          } else {
+            inactiveByKind.get(item.kind)?.push(item);
+          }
+        }
+        activeItems.sort((a, b) => (KIND_ORDER.get(a.kind) ?? 99) - (KIND_ORDER.get(b.kind) ?? 99));
+
+        const groups = [];
+        if (activeItems.length > 0) {
+          groups.push({ key: 'active', kind: 'active', title: '运行中', activeGroup: true, items: activeItems });
+        }
+        if (!state.runningOnly) {
+          for (const def of GROUP_DEFS) {
+            const list = inactiveByKind.get(def.kind);
+            if (list && list.length > 0) {
+              groups.push({ ...def, key: def.kind, items: list });
+            }
+          }
+        }
+        return groups;
+      }
+
+      function computeGroupsLayoutKey(groups) {
+        return groups.map((g) => `${g.key}:${g.items.map((i) => i.id).join(',')}`).join('|');
       }
 
       function getVisualFilteredItems() {
@@ -1990,7 +2091,8 @@
         }
 
         const summary = computeStatusSummary();
-        if (summary.totalActive === 0 && state.runningOnly) {
+        const hasPendingLaunch = [...state.pendingActions.values()].some((a) => a === 'start' || a === 'restart');
+        if (summary.totalActive === 0 && !hasPendingLaunch && state.runningOnly) {
           state.runningOnly = false;
         }
         el.runningToggleBtn.hidden = summary.totalActive === 0;
@@ -2208,6 +2310,7 @@
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = `member-chip${state.selectedId === m.id ? ' active' : ''}`;
+            chip.dataset.memberId = m.id;
             chip.title = `查看 ${m.label} 日志`;
             const md = document.createElement('span');
             md.className = 'mini-dot';
@@ -2348,11 +2451,42 @@
         return card;
       }
 
-      function renderList() {
+      /**
+       * 仅同步选中态样式类，避免点击卡片切换日志抽屉时重建列表 DOM 或打断正在进行的重排过渡。
+       */
+      function syncSelectedCardClasses() {
+        for (const card of el.sectionsContainer.querySelectorAll('.task-card[data-id]')) {
+          card.classList.toggle('selected', card.dataset.id === state.selectedId);
+        }
+        for (const chip of el.sectionsContainer.querySelectorAll('.member-chip[data-member-id]')) {
+          chip.classList.toggle('active', chip.dataset.memberId === state.selectedId);
+        }
+      }
+
+      /**
+       * 渲染任务分组列表；在同工作区状态变更引发顺序调整时支持轻量 FLIP 位移动画。
+       */
+      function renderList({ animate = false } = {}) {
         const snap = state.snapshot;
+        const prefersReducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+        const canAnimate = animate
+          && !prefersReducedMotion
+          && document.visibilityState !== 'hidden'
+          && state.lastRenderedWorkspace === state.activeWorkspace;
+
+        let prevRects = null;
+        const prevScrollTop = el.listScroll ? el.listScroll.scrollTop : 0;
+        if (canAnimate && el.sectionsContainer.childElementCount > 0) {
+          prevRects = new Map();
+          for (const card of el.sectionsContainer.querySelectorAll('.task-card[data-id]')) {
+            prevRects.set(card.dataset.id, card.getBoundingClientRect());
+          }
+        }
+
         el.sectionsContainer.textContent = '';
 
         if (state.loadError && !snap) {
+          state.lastRenderedLayoutKey = '';
           el.emptyState.hidden = false;
           el.emptyTitle.textContent = '配置加载失败';
           el.emptySub.textContent = state.loadError;
@@ -2362,6 +2496,8 @@
         }
 
         if (!state.activeWorkspace) {
+          state.lastRenderedLayoutKey = '';
+          state.lastRenderedWorkspace = null;
           el.emptyState.hidden = false;
           el.emptyTitle.textContent = '等待工作区';
           el.emptySub.textContent = '打开项目对话后自动识别 .vscode 配置';
@@ -2372,6 +2508,8 @@
 
         const allItems = getAllViewItems();
         if (allItems.length === 0) {
+          state.lastRenderedLayoutKey = '';
+          state.lastRenderedWorkspace = state.activeWorkspace;
           el.emptyState.hidden = false;
           el.emptyTitle.textContent = '未发现任务配置';
           el.emptySub.textContent = '添加 .vscode/tasks.json 或 launch.json 后自动识别';
@@ -2385,6 +2523,8 @@
         const groups = getFilteredGroups();
 
         if (groups.length === 0) {
+          state.lastRenderedLayoutKey = '';
+          state.lastRenderedWorkspace = state.activeWorkspace;
           const noMatch = document.createElement('div');
           noMatch.className = 'no-match';
           const txt = document.createElement('span');
@@ -2408,16 +2548,25 @@
         for (const group of groups) {
           const sec = document.createElement('section');
           sec.className = 'section';
+          sec.dataset.group = group.key;
 
           if (showHeadings) {
             const heading = document.createElement('div');
             heading.className = 'section-title';
+            const titleWrap = document.createElement('span');
+            titleWrap.className = 'section-title-main';
+            if (group.activeGroup) {
+              const dot = document.createElement('span');
+              dot.className = 'section-active-dot';
+              titleWrap.appendChild(dot);
+            }
             const titleSpan = document.createElement('span');
             titleSpan.textContent = group.title;
+            titleWrap.appendChild(titleSpan);
             const countSpan = document.createElement('span');
             countSpan.className = 'section-count';
             countSpan.textContent = String(group.items.length);
-            heading.appendChild(titleSpan);
+            heading.appendChild(titleWrap);
             heading.appendChild(countSpan);
             sec.appendChild(heading);
           }
@@ -2430,18 +2579,76 @@
           sec.appendChild(list);
           el.sectionsContainer.appendChild(sec);
         }
+
+        state.lastRenderedLayoutKey = computeGroupsLayoutKey(groups);
+        state.lastRenderedWorkspace = state.activeWorkspace;
+
+        if (el.listScroll && prevScrollTop > 0) {
+          el.listScroll.scrollTop = prevScrollTop;
+        }
+
+        if (prevRects && prevRects.size > 0) {
+          const animatedCards = [];
+          for (const card of el.sectionsContainer.querySelectorAll('.task-card[data-id]')) {
+            const prev = prevRects.get(card.dataset.id);
+            if (prev) {
+              const next = card.getBoundingClientRect();
+              const rawDeltaY = prev.top - next.top;
+              if (Math.abs(rawDeltaY) >= 2) {
+                const clampedDeltaY = Math.max(-420, Math.min(420, rawDeltaY));
+                card.style.transition = 'none';
+                card.style.transform = `translateY(${clampedDeltaY}px)`;
+                if (rawDeltaY > 40) {
+                  card.classList.add('reordering-elevated');
+                }
+                animatedCards.push(card);
+              }
+            } else {
+              card.style.transition = 'none';
+              card.style.opacity = '0';
+              card.style.transform = 'translateY(-6px)';
+              animatedCards.push(card);
+            }
+          }
+
+          if (animatedCards.length > 0) {
+            // 强制提交初始偏移位置后再在下一帧启动 CSS 过渡
+            void el.sectionsContainer.offsetHeight;
+            requestAnimationFrame(() => {
+              for (const card of animatedCards) {
+                card.classList.add('reordering');
+                card.style.transition = '';
+                card.style.transform = '';
+                card.style.opacity = '';
+                const cleanup = () => {
+                  card.classList.remove('reordering', 'reordering-elevated');
+                  card.removeEventListener('transitionend', onEnd);
+                  clearTimeout(fallbackTimer);
+                };
+                const onEnd = (e) => {
+                  if (e.target === card && (e.propertyName === 'transform' || e.propertyName === 'opacity')) {
+                    cleanup();
+                  }
+                };
+                const fallbackTimer = setTimeout(cleanup, 340);
+                card.addEventListener('transitionend', onEnd);
+              }
+            });
+          }
+        }
       }
 
-      function patchTaskCardInPlace(item) {
-        if (state.runningOnly) {
-          renderList();
+      function patchTaskCardInPlace(item, { animate = true } = {}) {
+        const nextLayoutKey = computeGroupsLayoutKey(getFilteredGroups());
+        if (nextLayoutKey !== state.lastRenderedLayoutKey) {
+          renderList({ animate });
           return;
         }
         const existing = el.sectionsContainer.querySelector(`.task-card[data-id="${CSS.escape(item.id)}"]`);
         if (existing) {
           existing.replaceWith(buildTaskCard(item));
         } else {
-          renderList();
+          renderList({ animate });
         }
       }
 
@@ -2727,15 +2934,15 @@
         }
       }
 
-      function renderAll() {
+      function renderAll({ animate = false } = {}) {
         renderHeader();
         renderFilterBar();
         renderWarnings();
-        renderList();
+        renderList({ animate });
         renderDrawerHeader();
       }
 
-      async function selectTask(id, { fromCompoundId = null } = {}) {
+      async function selectTask(id, { fromCompoundId = null, skipListSync = false } = {}) {
         const changed = state.selectedId !== id;
         state.selectedId = id;
         const target = getAllViewItems().find((i) => i.id === id);
@@ -2752,7 +2959,9 @@
           state.pendingLogQueue = [];
           closeAiMenu();
         }
-        renderList();
+        if (!skipListSync) {
+          syncSelectedCardClasses();
+        }
         renderDrawerHeader();
         if (!state.activeWorkspace) return;
         if (target?.unmanaged) {
@@ -2775,7 +2984,7 @@
       async function stopUnmanagedTask(id) {
         const wsPath = state.activeWorkspace;
         if (!wsPath || state.pendingActions.has(id)) return;
-        state.pendingActions.add(id);
+        state.pendingActions.set(id, 'stop');
         renderList();
         if (state.selectedId === id) renderDrawerLogs();
         try {
@@ -2794,8 +3003,9 @@
         } catch (err) {
           showToast(`停止失败: ${err?.message || '请求超时'}`);
         } finally {
+          if (state.activeWorkspace !== wsPath) return;
           state.pendingActions.delete(id);
-          renderAll();
+          renderAll({ animate: true });
           if (state.selectedId === id) renderDrawerLogs();
         }
       }
@@ -2804,7 +3014,7 @@
         const wsPath = state.activeWorkspace;
         if (!wsPath || state.pendingActions.has(id)) return;
         const wasSelected = state.selectedId === id;
-        state.pendingActions.add(id);
+        state.pendingActions.set(id, 'save');
         renderList();
         if (wasSelected) renderDrawerLogs();
         try {
@@ -2824,34 +3034,42 @@
           if (nextId && (state.selectedId === id || (wasSelected && state.selectedId === null))) {
             state.selectedId = nextId;
           }
-          renderAll();
+          state.pendingActions.delete(id);
+          renderAll({ animate: true });
           autoSyncWorkspaceStatus();
           if (state.selectedId) renderDrawerLogs();
           showToast(`已保存「${data.task?.label || '任务'}」到 tasks.json`);
         } catch (err) {
           showToast(`保存失败: ${err?.message || '请求超时'}`);
         } finally {
-          state.pendingActions.delete(id);
-          renderList();
-          if (state.selectedId) renderDrawerLogs();
+          if (state.activeWorkspace !== wsPath) return;
+          if (state.pendingActions.delete(id)) {
+            renderList();
+            if (state.selectedId) renderDrawerLogs();
+          }
         }
       }
 
       async function runAction(action, id) {
-        if (!state.activeWorkspace || state.pendingActions.has(id)) return;
-        state.pendingActions.add(id);
-        const targetItem = state.snapshot?.items?.find((i) => i.id === id);
-        if (targetItem) patchTaskCardInPlace(targetItem);
-        if (state.selectedId === id) renderDrawerHeader();
+        const wsPath = state.activeWorkspace;
+        if (!wsPath || state.pendingActions.has(id)) return;
+        state.pendingActions.set(id, action);
 
         if (action === 'start' || action === 'restart') {
-          void selectTask(id, { fromCompoundId: state.selectedId === id ? state.parentCompoundId : null });
+          void selectTask(id, {
+            fromCompoundId: state.selectedId === id ? state.parentCompoundId : null,
+            skipListSync: true,
+          });
         }
+
+        const targetItem = state.snapshot?.items?.find((i) => i.id === id);
+        if (targetItem) patchTaskCardInPlace(targetItem, { animate: true });
+        if (state.selectedId === id) renderDrawerHeader();
 
         try {
           const res = await fetchWithTimeout(`/api/task/${action}`, {
             method: 'POST',
-            body: JSON.stringify({ workspace: state.activeWorkspace, id }),
+            body: JSON.stringify({ workspace: wsPath, id }),
           });
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
@@ -2860,9 +3078,11 @@
         } catch (err) {
           showToast(err.message || '请求失败');
         } finally {
+          if (state.activeWorkspace !== wsPath) return;
           state.pendingActions.delete(id);
+          renderHeader();
           const refreshed = state.snapshot?.items?.find((i) => i.id === id);
-          if (refreshed) patchTaskCardInPlace(refreshed);
+          if (refreshed) patchTaskCardInPlace(refreshed, { animate: true });
           if (state.selectedId === id) renderDrawerHeader();
         }
       }
@@ -2900,6 +3120,9 @@
           state.snapshot = null;
           state.selectedId = null;
           state.parentCompoundId = null;
+          state.pendingActions.clear();
+          state.lastRenderedLayoutKey = '';
+          state.lastRenderedWorkspace = null;
           state.lastSyncedStatusKey = '';
           if (state.attachedCommentIds.delete(STATUS_COMMENT_ID)) {
             window.sidecar?.ui?.removeArtifactComment?.(STATUS_COMMENT_ID);
@@ -2915,6 +3138,9 @@
           state.snapshot = null;
           state.selectedId = null;
           state.parentCompoundId = null;
+          state.pendingActions.clear();
+          state.lastRenderedLayoutKey = '';
+          state.lastRenderedWorkspace = null;
           state.lastSyncedStatusKey = '';
           if (state.attachedCommentIds.delete(STATUS_COMMENT_ID)) {
             window.sidecar?.ui?.removeArtifactComment?.(STATUS_COMMENT_ID);
@@ -3077,7 +3303,7 @@
               state.selectedId = null;
               state.parentCompoundId = null;
             }
-            renderAll();
+            renderAll({ animate: true });
             autoSyncWorkspaceStatus();
             const nextSelected = getSelectedItem();
             if (
@@ -3329,7 +3555,7 @@
         state.selectedId = null;
         state.parentCompoundId = null;
         closeAiMenu();
-        renderList();
+        syncSelectedCardClasses();
         renderDrawerHeader();
       });
 
@@ -3482,7 +3708,7 @@
           if (state.selectedId) {
             state.selectedId = null;
             state.parentCompoundId = null;
-            renderList();
+            syncSelectedCardClasses();
             renderDrawerHeader();
             e.preventDefault();
           }

@@ -1,0 +1,15 @@
+{
+  "name": "vscode-tasks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Antigravity UI sidecar plugin for launching workspace services and commands from .vscode/tasks.json and .vscode/launch.json.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "validate": "agy plugin validate --strict .",
+    "sync": "node scripts/sync-plugin.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

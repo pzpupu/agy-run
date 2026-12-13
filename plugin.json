@@ -1,0 +1,12 @@
+{
+  "name": "vscode-tasks",
+  "displayName": "VS Code Tasks",
+  "version": "0.1.0",
+  "description": "Side-panel UI launcher for one-click starting, stopping, and monitoring workspace services defined in .vscode/tasks.json and .vscode/launch.json.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the VS Code Tasks panel for this project",
+    "Generate a .vscode/tasks.json for starting this project's services",
+    "Inspect my .vscode/tasks.json and .vscode/launch.json configuration"
+  ]
+}

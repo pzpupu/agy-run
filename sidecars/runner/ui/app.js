@@ -246,10 +246,19 @@ function createSvg(paths, size = 14) {
 }
 
 function iconPlay() {
-  return createSvg([{ tag: 'polygon', attrs: { points: '7 4.5 20 12 7 19.5 7 4.5', fill: 'currentColor', stroke: 'none' } }], 12.5);
+  return createSvg([
+    {
+      tag: 'path',
+      attrs: {
+        d: 'M7.5 5.45c0-.98 1.08-1.58 1.92-1.07l10.65 6.55a1.25 1.25 0 0 1 0 2.14L9.42 19.62c-.84.51-1.92-.09-1.92-1.07V5.45z',
+        fill: 'currentColor',
+        stroke: 'none',
+      },
+    },
+  ], 13.5);
 }
 function iconStop() {
-  return createSvg([{ tag: 'rect', attrs: { x: '6', y: '6', width: '12', height: '12', rx: '2.8', fill: 'currentColor', stroke: 'none' } }], 17);
+  return createSvg([{ tag: 'rect', attrs: { x: '6', y: '6', width: '12', height: '12', rx: '2.6', fill: 'currentColor', stroke: 'none' } }], 16);
 }
 function iconRestart() {
   return createSvg([
@@ -666,7 +675,9 @@ function buildTaskCard(item) {
     void selectTask(item.id);
   });
 
-  card.appendChild(buildStatusTile(item, effectiveStatus, isPending));
+  const main = document.createElement('div');
+  main.className = 'card-main';
+  main.appendChild(buildStatusTile(item, effectiveStatus, isPending));
 
   const body = document.createElement('div');
   body.className = 'card-body';
@@ -704,6 +715,7 @@ function buildTaskCard(item) {
       md.className = 'mini-dot';
       md.dataset.status = m.status;
       const mt = document.createElement('span');
+      mt.className = 'member-chip-label';
       mt.textContent = m.label;
       chip.appendChild(md);
       chip.appendChild(mt);
@@ -743,57 +755,7 @@ function buildTaskCard(item) {
     }
   }
 
-  const urls = run.detectedUrls || [];
-  if (urls.length > 0 && (running || item.openUrl || effectiveStatus === 'succeeded')) {
-    const urlRow = document.createElement('div');
-    urlRow.className = 'url-row';
-    for (const u of urls) {
-      const grp = document.createElement('span');
-      grp.className = 'url-group';
-      const ub = document.createElement('button');
-      ub.type = 'button';
-      ub.className = 'url-chip';
-      ub.title = t('urlOpenTitle', { url: u });
-      const labelSpan = document.createElement('span');
-      labelSpan.textContent = u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-      ub.appendChild(labelSpan);
-      ub.appendChild(iconExternal());
-      ub.addEventListener('click', (e) => {
-        e.stopPropagation();
-        void openUrl(u);
-      });
-      grp.appendChild(ub);
-
-      const cb = document.createElement('button');
-      cb.type = 'button';
-      cb.className = 'url-copy-btn';
-      cb.title = t('urlCopyTitle', { url: u });
-      cb.setAttribute('aria-label', t('urlCopyTitle', { url: u }));
-      cb.appendChild(iconCopy());
-      let copyResetTimer = null;
-      cb.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const ok = await copyTextToClipboard(u);
-        if (!ok) {
-          showToast(t('toastUrlCopyFailed'));
-          return;
-        }
-        cb.classList.add('copied');
-        cb.replaceChildren(iconCheck());
-        clearTimeout(copyResetTimer);
-        copyResetTimer = setTimeout(() => {
-          cb.classList.remove('copied');
-          cb.replaceChildren(iconCopy());
-        }, 1100);
-        showToast(t('toastUrlCopied'));
-      });
-      grp.appendChild(cb);
-      urlRow.appendChild(grp);
-    }
-    body.appendChild(urlRow);
-  }
-
-  card.appendChild(body);
+  main.appendChild(body);
 
   if (running) {
     const actions = document.createElement('div');
@@ -840,7 +802,60 @@ function buildTaskCard(item) {
       actions.appendChild(stopBtn);
     }
 
-    card.appendChild(actions);
+    main.appendChild(actions);
+  }
+
+  card.appendChild(main);
+
+  const urls = run.detectedUrls || [];
+  if (urls.length > 0 && (running || item.openUrl || effectiveStatus === 'succeeded')) {
+    const urlRow = document.createElement('div');
+    urlRow.className = 'url-row';
+    for (const u of urls) {
+      const grp = document.createElement('span');
+      grp.className = 'url-group';
+      const ub = document.createElement('button');
+      ub.type = 'button';
+      ub.className = 'url-chip';
+      ub.title = t('urlOpenTitle', { url: u });
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'url-chip-label';
+      labelSpan.textContent = u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      ub.appendChild(labelSpan);
+      ub.appendChild(iconExternal());
+      ub.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void openUrl(u);
+      });
+      grp.appendChild(ub);
+
+      const cb = document.createElement('button');
+      cb.type = 'button';
+      cb.className = 'url-copy-btn';
+      cb.title = t('urlCopyTitle', { url: u });
+      cb.setAttribute('aria-label', t('urlCopyTitle', { url: u }));
+      cb.appendChild(iconCopy());
+      let copyResetTimer = null;
+      cb.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const ok = await copyTextToClipboard(u);
+        if (!ok) {
+          showToast(t('toastUrlCopyFailed'));
+          return;
+        }
+        cb.classList.add('copied');
+        cb.replaceChildren(iconCheck());
+        clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+          cb.classList.remove('copied');
+          cb.replaceChildren(iconCopy());
+        }, 1100);
+        showToast(t('toastUrlCopied'));
+      });
+      grp.appendChild(cb);
+      urlRow.appendChild(grp);
+    }
+    card.appendChild(urlRow);
   }
 
   return card;

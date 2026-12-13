@@ -3,6 +3,22 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- **Zero-config `package.json` `scripts` auto-discovery (`lib/vscode-config.mjs`, `lib/process-manager.mjs`, `sidecars/runner/ui/`)**:
+  - Automatically discovers runnable `scripts` from workspace-root `package.json` whenever `.vscode/tasks.json` is absent or defines no tasks (coexisting cleanly with `.vscode/launch.json`), turning any Node/JS/TS repository into clickable cards immediately upon install.
+  - Detects the workspace package manager (`packageManager` field > `pnpm-lock.yaml` / `bun.lock` / `bun.lockb` / `yarn.lock` / `package-lock.json` > `npm`), classifies long-running dev/watch scripts into **Services** (`isBackground: true`) and one-shot scripts into **Tasks**, skips npm internal lifecycle hooks and paired `pre*`/`post*` hooks without falsely excluding names like `preview` or `prettier`, and displays the underlying script command in monospace subtitles.
+  - Added dual non-recursive directory watchers (workspace root + `.vscode/` with automatic inode rebind on directory replacement) so edits to `package.json`, lockfiles, or newly created `.vscode/tasks.json` hot-reload live.
+  - Added `package.json` entry to the top-right config file switcher (`#openPackageItem`), status capsule URI fallback, and `package.json script` AI context summary wording.
+
+### Fixed
+
+- **Retired active task preservation & literal script matching (`lib/process-manager.mjs`, `lib/external-process.mjs`)**:
+  - Preserves actively running tasks removed during a config switch (e.g. `package.json` → `.vscode/tasks.json`) as stoppable retired items until they stop/exit, rejecting invalid restarts upfront instead of leaving hidden port-holding processes.
+  - Disabled shell glob expansion when matching external processes against literal `package.json` script names, and preserved verbatim script keys in `resolveItem` exact-ID lookup.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

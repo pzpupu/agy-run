@@ -1,9 +1,9 @@
 {
   "name": "agy-run",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "license": "MIT",
-  "description": "Zero-dependency Antigravity side-panel task launcher for .vscode/tasks.json and .vscode/launch.json with low-intrusion SessionStart awareness.",
+  "description": "Zero-dependency Antigravity side-panel task launcher for package.json scripts, .vscode/tasks.json, and .vscode/launch.json with zero idle token tax.",
   "author": {
     "name": "pzpupu",
     "url": "https://github.com/pzpupu"
@@ -18,8 +18,12 @@
   },
   "keywords": [
     "antigravity",
+    "antigravity-2",
     "antigravity-plugin",
     "sidecar",
+    "package-json",
+    "npm-scripts",
+    "zero-config",
     "vscode-tasks",
     "launch-json",
     "task-runner",

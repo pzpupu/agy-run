@@ -4,7 +4,7 @@
 
 # agy-run
 
-**Zero-dependency, low-intrusion Antigravity side-panel launcher for `.vscode/tasks.json` and `.vscode/launch.json`**
+**Zero-dependency, zero-config Antigravity side-panel launcher for `package.json` scripts, `.vscode/tasks.json`, and `.vscode/launch.json`**
 
 [![Release](https://img.shields.io/github/v/release/pzpupu/agy-run?style=flat-square&logo=github&logoColor=white&label=release&color=2563EB&labelColor=0F172A)](https://github.com/pzpupu/agy-run/releases)
 [![npm](https://img.shields.io/npm/v/agy-run?style=flat-square&logo=npm&logoColor=white&color=CB3837&labelColor=0F172A)](https://www.npmjs.com/package/agy-run)
@@ -22,13 +22,21 @@ English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [Fe
 
 ---
 
-**`agy-run`** brings your repository's `.vscode/tasks.json` and `.vscode/launch.json` into a clean, tactile **Google Antigravity** auxiliary side panel—with **zero MCP servers, zero global Rules, zero Skills, zero runtime dependencies, and zero background network calls**.
+**`agy-run`** turns your project's `package.json` `scripts`, `.vscode/tasks.json`, and `.vscode/launch.json` into a clean, tactile **Google Antigravity** auxiliary side panel—with **zero config required, zero MCP servers, zero global Rules, zero Skills, zero runtime dependencies, and zero background network calls**.
 
+<p align="center">
+  <img src="assets/demo.gif" alt="agy-run zero-config workflow demo: auto-discovered package.json scripts, live ANSI logs, URL detection, AI debug handoff, and Dark mode" width="94%" />
+</p>
+
+<details>
+<summary>Static Light &amp; Dark Side Panel Previews</summary>
+<br />
 <p align="center">
   <img src="assets/preview-light.png" alt="agy-run side panel in Light mode" width="46%" />
   &nbsp;&nbsp;
   <img src="assets/preview-dark.png" alt="agy-run side panel in Dark mode" width="46%" />
 </p>
+</details>
 
 ## Why `agy-run`?
 
@@ -124,6 +132,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 
 ## Features
 
+- **Zero-Config `package.json` Scripts Auto-Discovery**: Works out of the box in any Node/JS/TS repository without `.vscode/tasks.json`—automatically discovers root `package.json` `scripts`, detects your package manager (`packageManager` field → `pnpm-lock.yaml` / `bun.lock` / `yarn.lock` / `package-lock.json` → `npm`), classifies long-running dev/watch scripts into **Services** and one-shot scripts into **Tasks**, skips noisy lifecycle hooks (`postinstall`, `prepare`, paired `pre*`/`post*`), hot-reloads on edits, and yields smoothly to `.vscode/tasks.json` once configured (keeping any already-running script visible and stoppable).
 - **Full VS Code Config Support**: Parses `.vscode/tasks.json` and `.vscode/launch.json` with JSONC comments/trailing commas, variable expansion (`${workspaceFolder}`, `${env:...}`, `${input:...}`), platform overrides (`osx`/`linux`/`windows`), `dependsOn` deduplication, `problemMatcher.background` readiness detection, `compounds`, and launch runners (Go, Flutter/Dart, Node, Python, Chrome/Edge/Firefox URL openers).
 - **Antigravity-Native Dual-Column Split & Adaptive Layout**: Defaults to a native side-by-side split layout on wide panels (wide left live log console + compact right task sidebar with a draggable divider) and stays full-width with no empty log pane when idle. Toggle between **Split** and **Stacked** layouts from the top-right switcher (persisted in `localStorage`, with automatic stacked fallback below `540px`). Wide task lists automatically adapt into a 2–4 column CSS container-query grid with paired single-item sections and smooth 2D FLIP reorder animations.
 - **Active-First Sorting, Tactile UI & Custom Tooltips**: Running/starting tasks smoothly float to a top **Running** group with anti-flicker restart protection. Features elevated keycap tiles, left-aligned section counts (`Stacks (1)`), viewport-aware custom hover tooltips across every button, `--ar-*` CSS variable isolation for Light/Dark host themes, `en` / `zh-CN` auto-localization, and compact `agy-run(n)` / `快捷命令(n)` tab pill titles.

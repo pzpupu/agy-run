@@ -418,6 +418,38 @@ test('discoverWorkspaceExternalState 过滤系统/IDE 噪声、拒绝跨 Agent/S
   // 必须锚定在 402 而非外层 npx (400)，且不含自管 PGID 孙子进程 505
   assert.ok(byPid.has(402));
   assert.equal(byPid.has(400), false);
+
+  // package.json 脚本名按字面量匹配，含 * 通配符的脚本不可误认领其他运行中脚本进程
+  const pkgMatch = await discoverWorkspaceExternalState({
+    workspaceFolder: ws,
+    items: [
+      {
+        id: 'pkg:build:*',
+        source: 'package',
+        runnable: true,
+        cwd: ws,
+        commandPreview: "npm run 'build:*'",
+        runSpec: { mode: 'shell', commandLine: "npm run 'build:*'", cwd: ws },
+      },
+      {
+        id: 'pkg:build:prod',
+        source: 'package',
+        runnable: true,
+        cwd: ws,
+        commandPreview: 'npm run build:prod',
+        runSpec: { mode: 'shell', commandLine: 'npm run build:prod', cwd: ws },
+      },
+    ],
+    ownedPids: [],
+    selfPid: 999999,
+    listProcesses: async () => [
+      { pid: 700, ppid: 1, pgid: 700, stat: 'S', lstart: 'Sun Dec 13 21:00:00 2026', command: 'npm run build:prod' },
+    ],
+    listListening: async () => new Map(),
+    resolveCwds: async () => new Map([[700, ws]]),
+  });
+  assert.equal(pkgMatch.matched.has('pkg:build:*'), false);
+  assert.equal(pkgMatch.matched.get('pkg:build:prod')?.pid, 700);
   assert.equal(byPid.has(505), false);
 
   // 本地 venv / 大小写敏感二进制路径与含 $ 路径的安全转义

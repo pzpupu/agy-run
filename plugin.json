@@ -1,8 +1,8 @@
 {
   "name": "agy-run",
   "displayName": "agy-run",
-  "version": "0.4.0",
-  "description": "Zero-dependency Antigravity side-panel task launcher for .vscode/tasks.json and .vscode/launch.json with low-intrusion SessionStart awareness.",
+  "version": "0.5.0",
+  "description": "Zero-dependency Antigravity side-panel task launcher for package.json scripts, .vscode/tasks.json, and .vscode/launch.json with zero idle token tax.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "pzpupu",

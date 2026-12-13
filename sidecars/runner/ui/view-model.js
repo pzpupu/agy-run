@@ -314,7 +314,9 @@ function buildWorkspaceStatusCapsule(snapshot, activeWorkspace, t) {
   if (activeLines.length > 0) sections.push(`${t('capsuleRunningHeader')}\n${activeLines.join('\n')}`);
   if (failedLines.length > 0) sections.push(`${t('capsuleFailedHeader')}\n${failedLines.join('\n')}`);
   const text = sections.join('\n\n');
-  const configUri = pathToUri(snapshot.files?.tasksJson || snapshot.files?.launchJson || activeWorkspace || '');
+  const configUri = pathToUri(
+    snapshot.files?.tasksJson || snapshot.files?.launchJson || snapshot.files?.packageJson || activeWorkspace || ''
+  );
 
   const headlineParts = [];
   if (failedTags.length > 0) {

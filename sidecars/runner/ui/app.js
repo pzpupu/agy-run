@@ -50,7 +50,7 @@ const apiFetch = (url, options) => {
 
 const ANSI_SGR_REGEX = /\u001B\[([0-9;]*)m/g;
 const ANSI_CODES = new Set([30, 31, 32, 33, 34, 35, 36, 37, 90, 91, 92, 93, 94, 95, 96, 97]);
-const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)\.(?:go|ts|tsx|js|jsx|mjs|cjs|py|dart|rs|java|kt|swift|c|cc|cpp|h|css|scss|vue|svelte|json|yaml|yml|toml|sql|sh))(?::(\d+)(?::(\d+))?)?/g;
+const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)\.(?:tsx|ts|jsx|js|mjs|cjs|cpp|cc|c|go|py|dart|rs|java|kt|swift|h|scss|css|vue|svelte|json|yaml|yml|toml|sql|sh))(?![A-Za-z0-9_])(?::(\d+)(?::(\d+))?)?/g;
 const WORKSPACE_BOOT_TIMEOUT_MS = 1500;
 const FETCH_TIMEOUT_MS = 8000;
 const LAYOUT_STORAGE_KEY = 'agy-run:layout-mode';
@@ -180,6 +180,7 @@ const el = {
   configPopover: document.getElementById('configPopover'),
   openTasksItem: document.getElementById('openTasksItem'),
   openLaunchItem: document.getElementById('openLaunchItem'),
+  openPackageItem: document.getElementById('openPackageItem'),
   reloadBtn: document.getElementById('reloadBtn'),
   reloadIcon: document.getElementById('reloadIcon'),
   layoutToggleBtn: document.getElementById('layoutToggleBtn'),
@@ -757,29 +758,30 @@ function renderHeader() {
   syncTabTitle(summary);
 
   const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
-  const tasksPath = canOpenPane ? (snap?.files?.tasksJson || '') : '';
-  const launchPath = canOpenPane ? (snap?.files?.launchJson || '') : '';
-  const hasBoth = Boolean(tasksPath && launchPath);
-  const hasAnyConfig = Boolean(tasksPath || launchPath);
+  const configEntries = [
+    { el: el.openTasksItem, path: canOpenPane ? (snap?.files?.tasksJson || '') : '', file: '.vscode/tasks.json' },
+    { el: el.openLaunchItem, path: canOpenPane ? (snap?.files?.launchJson || '') : '', file: '.vscode/launch.json' },
+    { el: el.openPackageItem, path: canOpenPane ? (snap?.files?.packageJson || '') : '', file: 'package.json' },
+  ];
+  const availableConfigs = configEntries.filter((entry) => Boolean(entry.path));
 
-  el.configMenuWrap.hidden = !hasAnyConfig;
-  el.openTasksItem.hidden = !tasksPath;
-  el.openTasksItem.dataset.path = tasksPath;
-  if (tasksPath) setTooltip(el.openTasksItem, t('titleOpenFile', { file: '.vscode/tasks.json' }));
-  el.openLaunchItem.hidden = !launchPath;
-  el.openLaunchItem.dataset.path = launchPath;
-  if (launchPath) setTooltip(el.openLaunchItem, t('titleOpenFile', { file: '.vscode/launch.json' }));
+  el.configMenuWrap.hidden = availableConfigs.length === 0;
+  for (const entry of configEntries) {
+    if (!entry.el) continue;
+    entry.el.hidden = !entry.path;
+    entry.el.dataset.path = entry.path;
+    if (entry.path) setTooltip(entry.el, t('titleOpenFile', { file: entry.file }));
+  }
+  const onlyVscodeMulti = availableConfigs.length >= 2 && availableConfigs.every((e) => e.file.startsWith('.vscode/'));
   setTooltip(
     el.configBtn,
-    hasBoth
-      ? t('titleOpenConfigDir')
-      : tasksPath
-        ? t('titleOpenFile', { file: '.vscode/tasks.json' })
-        : launchPath
-          ? t('titleOpenFile', { file: '.vscode/launch.json' })
-          : t('titleOpenConfig')
+    availableConfigs.length >= 2
+      ? (onlyVscodeMulti ? t('titleOpenConfigDir') : t('titleOpenConfigFiles'))
+      : availableConfigs.length === 1
+        ? t('titleOpenFile', { file: availableConfigs[0].file })
+        : t('titleOpenConfig')
   );
-  if (!hasBoth) {
+  if (availableConfigs.length < 2) {
     closeConfigMenu();
   }
   el.topSep.hidden = summary.totalActive === 0;
@@ -986,9 +988,11 @@ function buildTaskCard(item) {
     body.appendChild(subEl);
   } else if (item.detail && item.detail.trim()) {
     const subEl = document.createElement('div');
-    subEl.className = 'card-sub';
+    subEl.className = item.source === 'package' ? 'card-sub mono' : 'card-sub';
     subEl.textContent = item.detail.trim();
-    subEl.title = item.commandPreview || item.detail.trim();
+    subEl.title = item.commandPreview && item.source === 'package'
+      ? `${item.commandPreview}\n${item.detail.trim()}`
+      : (item.commandPreview || item.detail.trim());
     body.appendChild(subEl);
   } else {
     const compactCmd = compactCommandPreview(item.commandPreview, item.relativeCwd, state.activeWorkspace);
@@ -1027,16 +1031,18 @@ function buildTaskCard(item) {
       stopBtn.addEventListener('click', () => { void stopUnmanagedTask(item.id); });
       actions.appendChild(stopBtn);
     } else {
-      const restartBtn = document.createElement('button');
-      restartBtn.type = 'button';
-      restartBtn.className = 'ctrl-btn';
-      restartBtn.disabled = isPending;
-      setTooltip(restartBtn, run.external ? t('btnRestartTakeoverTitle') : t('btnRestartTitle'));
-      const rIcon = iconRestart();
-      if (isPending) rIcon.classList.add('spinner-ring');
-      restartBtn.appendChild(rIcon);
-      restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
-      actions.appendChild(restartBtn);
+      if (!item.retired) {
+        const restartBtn = document.createElement('button');
+        restartBtn.type = 'button';
+        restartBtn.className = 'ctrl-btn';
+        restartBtn.disabled = isPending;
+        setTooltip(restartBtn, run.external ? t('btnRestartTakeoverTitle') : t('btnRestartTitle'));
+        const rIcon = iconRestart();
+        if (isPending) rIcon.classList.add('spinner-ring');
+        restartBtn.appendChild(rIcon);
+        restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
+        actions.appendChild(restartBtn);
+      }
 
       const stopBtn = document.createElement('button');
       stopBtn.type = 'button';
@@ -2188,16 +2194,14 @@ function openConfigFile(filePath) {
 
 el.configBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  const tasksPath = el.openTasksItem.dataset.path;
-  const launchPath = el.openLaunchItem.dataset.path;
-  if (tasksPath && !launchPath) {
-    openConfigFile(tasksPath);
+  const paths = [el.openTasksItem, el.openLaunchItem, el.openPackageItem]
+    .map((btn) => btn?.dataset.path || '')
+    .filter(Boolean);
+  if (paths.length === 1) {
+    openConfigFile(paths[0]);
     return;
   }
-  if (launchPath && !tasksPath) {
-    openConfigFile(launchPath);
-    return;
-  }
+  if (paths.length === 0) return;
   if (state.configMenuOpen) {
     closeConfigMenu();
     return;
@@ -2209,8 +2213,8 @@ el.configBtn.addEventListener('click', (e) => {
   el.configBtn.setAttribute('aria-expanded', 'true');
 });
 
-for (const itemBtn of [el.openTasksItem, el.openLaunchItem]) {
-  itemBtn.addEventListener('click', () => {
+for (const itemBtn of [el.openTasksItem, el.openLaunchItem, el.openPackageItem]) {
+  itemBtn?.addEventListener('click', () => {
     openConfigFile(itemBtn.dataset.path);
   });
 }
@@ -2340,10 +2344,11 @@ function buildTaskContextPayload(item, maxLines = 50) {
   const urls = item.run?.detectedUrls?.length ? `, URL: ${item.run.detectedUrls.join(', ')}` : '';
   const errPart = item.run?.error ? ` (${item.run.error})` : '';
   const logPart = item.run?.logFile ? t('taskSummaryLog', { path: item.run.logFile }) : '';
+  const summaryKey = item.source === 'package' ? 'packageSummaryPrefix' : 'taskSummaryPrefix';
   return {
     snippet,
     usedSelection: Boolean(selected),
-    summary: `${t('taskSummaryPrefix', { label: item.label, id: item.id, status: getEffectiveStatus(item) })}${errPart}${urls}${logPart}`,
+    summary: `${t(summaryKey, { label: item.label, id: item.id, status: getEffectiveStatus(item) })}${errPart}${urls}${logPart}`,
   };
 }
 
@@ -2353,7 +2358,9 @@ el.attachContextBtn.addEventListener('click', () => {
   if (!item || !window.sidecar?.ui?.addArtifactComment) return;
   const commentId = `agy-run:${item.id}`;
   const { snippet, usedSelection, summary } = buildTaskContextPayload(item, 40);
-  const configUri = pathToUri(state.snapshot?.files?.tasksJson || state.snapshot?.files?.launchJson || state.activeWorkspace || '');
+  const configUri = pathToUri(
+    state.snapshot?.files?.tasksJson || state.snapshot?.files?.launchJson || state.snapshot?.files?.packageJson || state.activeWorkspace || ''
+  );
   const payload = {
     id: commentId,
     uri: configUri,

@@ -194,3 +194,185 @@ test('ProcessManager 不将 Sidecar 敏感环境变量透传给项目子进程',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ProcessManager 支持直接运行自动发现的 package.json 脚本并响应配置切换热重载', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-pm-pkg-'));
+  const logDir = mkdtempSync(join(tmpdir(), 'agy-run-pm-pkg-logs-'));
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'zero-config-demo',
+      scripts: {
+        hello: `"${process.execPath}" -e "console.log('PKG_SCRIPT_OK')"`,
+      },
+    }, null, 2)
+  );
+
+  const pm = new ProcessManager({ baseEnv: process.env, logDir, enableExternal: false });
+  try {
+    const initialSnap = pm.getWorkspaceSnapshot(dir);
+    assert.equal(initialSnap.files.packageJson, join(dir, 'package.json'));
+    assert.equal(initialSnap.items.length, 1);
+    assert.equal(initialSnap.items[0].id, 'pkg:hello');
+
+    const run = await pm.startItem(dir, 'pkg:hello');
+    assert.equal(run.status, 'succeeded');
+    assert.ok(run.logFile && /hello-[0-9a-f]+\.log$/.test(run.logFile));
+    const logs = pm.getLogs(dir, 'pkg:hello');
+    assert.equal(logs.some((l) => l.text.includes('PKG_SCRIPT_OK')), true);
+
+    // 监听 workspace-updated：修改 package.json 脚本应触发热刷新，新增 .vscode/tasks.json 应平滑切换优先级
+    const waitUpdate = () => new Promise((resolveUpdate, rejectUpdate) => {
+      const timer = setTimeout(() => {
+        pm.off('workspace-updated', onUpdate);
+        rejectUpdate(new Error('等待 workspace-updated 超时'));
+      }, 2500);
+      const onUpdate = (evt) => {
+        if (evt.workspaceFolder === pm.normalizeWorkspace(dir)) {
+          clearTimeout(timer);
+          pm.off('workspace-updated', onUpdate);
+          resolveUpdate();
+        }
+      };
+      pm.on('workspace-updated', onUpdate);
+    });
+
+    const pkgUpdated = waitUpdate();
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'zero-config-demo',
+        scripts: {
+          hello: `"${process.execPath}" -e "console.log('PKG_SCRIPT_V2')"`,
+          lint: `"${process.execPath}" -e "console.log('LINT_OK')"`,
+        },
+      }, null, 2)
+    );
+    await pkgUpdated;
+    const afterPkgEdit = pm.getWorkspaceSnapshot(dir);
+    assert.deepEqual(afterPkgEdit.items.map((i) => i.id), ['pkg:hello', 'pkg:lint']);
+
+    const tasksCreated = waitUpdate();
+    mkdirSync(join(dir, '.vscode'), { recursive: true });
+    writeFileSync(
+      join(dir, '.vscode/tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [{ label: 'custom', type: 'shell', command: 'echo ok' }],
+      })
+    );
+    await tasksCreated;
+    const afterTasksAdd = pm.getWorkspaceSnapshot(dir);
+    assert.equal(afterTasksAdd.files.packageJson, null);
+    assert.deepEqual(afterTasksAdd.items.map((i) => i.id), ['task:custom']);
+
+    // 验证 resolveItem 先匹配精确原始 ID（区分尾随空格键名），不误选另一脚本
+    rmSync(join(dir, '.vscode/tasks.json'));
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ scripts: { 'build ': 'echo spaced', build: 'echo plain' } })
+    );
+    pm.getWorkspaceSnapshot(dir, { reload: true });
+    assert.equal(pm.resolveItem(dir, 'pkg:build ').id, 'pkg:build ');
+    assert.equal(pm.resolveItem(dir, 'pkg:build').id, 'pkg:build');
+  } finally {
+    await pm.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(logDir, { recursive: true, force: true });
+  }
+});
+
+test('ProcessManager 切换配置后保留仍在运行的旧 package 服务可见可停，并在替换 .vscode 目录后继续热刷新', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-pm-retire-'));
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'retire-demo',
+      scripts: {
+        dev: `"${process.execPath}" -e "console.log('DEV_ALIVE'); setInterval(()=>{}, 1000)"`,
+      },
+    }, null, 2)
+  );
+
+  const pm = new ProcessManager({ baseEnv: process.env, enableExternal: false });
+  const waitUpdate = () => new Promise((resolveUpdate, rejectUpdate) => {
+    const timer = setTimeout(() => {
+      pm.off('workspace-updated', onUpdate);
+      rejectUpdate(new Error('等待 workspace-updated 超时'));
+    }, 3000);
+    const onUpdate = (evt) => {
+      if (evt.workspaceFolder === pm.normalizeWorkspace(dir)) {
+        clearTimeout(timer);
+        pm.off('workspace-updated', onUpdate);
+        resolveUpdate();
+      }
+    };
+    pm.on('workspace-updated', onUpdate);
+  });
+
+  try {
+    // 1. 启动 package.json 后台服务 pkg:dev
+    const started = await pm.startItem(dir, 'pkg:dev');
+    assert.equal(started.status, 'running');
+
+    // 2. 运行期间新增 .vscode/tasks.json，pkg:dev 必须继续出现在快照中且可查看日志与停止
+    const onSwitch = waitUpdate();
+    mkdirSync(join(dir, '.vscode'), { recursive: true });
+    writeFileSync(
+      join(dir, '.vscode/tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [{ label: 'new-task', type: 'shell', command: 'echo v1' }],
+      })
+    );
+    await onSwitch;
+
+    const snapWhileRunning = pm.getWorkspaceSnapshot(dir);
+    assert.deepEqual(
+      snapWhileRunning.items.map((i) => i.id),
+      ['task:new-task', 'pkg:dev']
+    );
+    const retiredDev = snapWhileRunning.items.find((i) => i.id === 'pkg:dev');
+    assert.equal(retiredDev?.run.status, 'running');
+    assert.equal(retiredDev?.retired, true);
+    // 退役任务不可触发“先停后重启失败”，必须直接拒绝且保持原服务运行
+    await assert.rejects(() => pm.restartItem(dir, 'pkg:dev'), /已从当前配置移除/);
+    assert.equal(pm.getWorkspaceSnapshot(dir).items.find((i) => i.id === 'pkg:dev')?.run.status, 'running');
+
+    // 3. 停止 pkg:dev 后应自动从快照清理，不再残留失效卡片
+    const onPruned = waitUpdate();
+    const stopped = await pm.stopItem(dir, 'pkg:dev');
+    assert.equal(stopped.status, 'stopped');
+    await onPruned;
+    const snapAfterStop = pm.getWorkspaceSnapshot(dir);
+    assert.deepEqual(snapAfterStop.items.map((i) => i.id), ['task:new-task']);
+
+    // 4. 整目录替换 .vscode 后，子监听器应自动重绑并响应后续 tasks.json 编辑
+    const onReplace = waitUpdate();
+    rmSync(join(dir, '.vscode'), { recursive: true, force: true });
+    mkdirSync(join(dir, '.vscode'), { recursive: true });
+    writeFileSync(
+      join(dir, '.vscode/tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [{ label: 'replaced-v1', type: 'shell', command: 'echo r1' }],
+      })
+    );
+    await onReplace;
+    assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v1']);
+
+    const onEditAfterReplace = waitUpdate();
+    writeFileSync(
+      join(dir, '.vscode/tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [{ label: 'replaced-v2', type: 'shell', command: 'echo r2' }],
+      })
+    );
+    await onEditAfterReplace;
+    assert.deepEqual(pm.getWorkspaceSnapshot(dir).items.map((i) => i.id), ['task:replaced-v2']);
+  } finally {
+    await pm.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

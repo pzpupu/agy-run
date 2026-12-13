@@ -132,4 +132,19 @@ test('双列布局默认启用、窄屏自动回退上下布局，且初始无�
     ],
   };
   assert.equal(pickDefaultActiveTaskId(activeSnapshot), 'task:test');
+
+  // 零配置 package.json 模式下，状态胶囊 URI 应正确回退到 package.json
+  const t = createTranslator('en');
+  const pkgSnapshot = {
+    workspaceFolder: '/ws/pkg-only',
+    workspaceName: 'pkg-only',
+    files: { tasksJson: null, launchJson: null, packageJson: '/ws/pkg-only/package.json' },
+    items: [
+      { id: 'pkg:dev', label: 'dev', source: 'package', kind: 'service', run: { status: 'running', detectedUrls: ['http://127.0.0.1:5173'] } },
+    ],
+    unmanaged: [],
+  };
+  const pkgCap = buildWorkspaceStatusCapsule(pkgSnapshot, '/ws/pkg-only', t);
+  assert.equal(pkgCap.payload.uri, 'file:///ws/pkg-only/package.json');
+  assert.match(pkgCap.payload.pageTitle, /dev:5173/);
 });

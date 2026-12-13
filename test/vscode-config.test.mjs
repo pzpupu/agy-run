@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadWorkspaceConfig, quoteShellArg } from '../lib/vscode-config.mjs';
+import {
+  detectPackageManager,
+  isBackgroundPackageScript,
+  loadWorkspaceConfig,
+  quoteShellArg,
+} from '../lib/vscode-config.mjs';
 
 function withTempWorkspace(setupFn, testFn) {
   const dir = mkdtempSync(join(tmpdir(), 'agy-run-cfg-'));
@@ -201,4 +206,162 @@ test('quoteShellArg 在 Unix 与 Windows 平台分别使用正确转义策略', 
   assert.equal(quoteShellArg('say "hi"', undefined, 'win32'), '"say \\"hi\\""');
   assert.equal(quoteShellArg('console.log("a & b")', undefined, 'win32'), '"console.log(\\"a ^& b\\")"');
   assert.equal(quoteShellArg('', undefined, 'win32'), '""');
+});
+
+test('loadWorkspaceConfig 在无 .vscode/tasks.json 时零配置自动发现 package.json scripts', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-pkg-'));
+  try {
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'demo-app',
+        scripts: {
+          '//': 'comment entry should be ignored',
+          dev: 'vite --port 5173',
+          'docs:dev': 'vitepress dev docs',
+          preview: 'vite preview',
+          prettier: 'prettier --check .',
+          'test:watch': 'node --test --watch',
+          'build:dev': 'vite build --mode development',
+          prebuild: 'rm -rf dist',
+          build: 'tsc -b && vite build',
+          postbuild: 'echo done',
+          postinstall: 'husky',
+          prepare: 'husky',
+          'install:plugin': 'node scripts/install.mjs',
+          'app:run': 'vite --host',
+          seed: 'vite-node scripts/seed.ts',
+        },
+      }, null, 2)
+    );
+
+    const cfg = loadWorkspaceConfig(dir);
+    assert.equal(cfg.warnings.length, 0);
+    assert.equal(cfg.files.tasksJson, null);
+    assert.equal(cfg.files.launchJson, null);
+    assert.equal(cfg.files.packageJson, join(dir, 'package.json'));
+
+    const byId = new Map(cfg.items.map((item) => [item.id, item]));
+    // 生命周期钩子与成对 pre/post 跳过，但 preview / prettier / install:plugin 必须保留
+    assert.equal(byId.has('pkg://'), false);
+    assert.equal(byId.has('pkg:prebuild'), false);
+    assert.equal(byId.has('pkg:postbuild'), false);
+    assert.equal(byId.has('pkg:postinstall'), false);
+    assert.equal(byId.has('pkg:prepare'), false);
+    assert.equal(byId.has('pkg:preview'), true);
+    assert.equal(byId.has('pkg:prettier'), true);
+    assert.equal(byId.has('pkg:install:plugin'), true);
+
+    // 校验包管理器与卡片元信息
+    const devItem = byId.get('pkg:dev');
+    assert.equal(devItem.source, 'package');
+    assert.equal(devItem.type, 'pnpm');
+    assert.equal(devItem.label, 'dev');
+    assert.equal(devItem.detail, 'vite --port 5173');
+    assert.equal(devItem.commandPreview, 'pnpm run dev');
+    assert.equal(devItem.kind, 'service');
+    assert.equal(devItem.isBackground, true);
+
+    // 校验服务 vs 一次性命令分类边界
+    assert.equal(byId.get('pkg:docs:dev').kind, 'service');
+    assert.equal(byId.get('pkg:preview').kind, 'service');
+    assert.equal(byId.get('pkg:test:watch').kind, 'service');
+    assert.equal(byId.get('pkg:app:run').kind, 'service');
+    assert.equal(byId.get('pkg:build').kind, 'task');
+    assert.equal(byId.get('pkg:build:dev').kind, 'task');
+    assert.equal(byId.get('pkg:prettier').kind, 'task');
+    assert.equal(byId.get('pkg:install:plugin').kind, 'task');
+    assert.equal(byId.get('pkg:seed').kind, 'task');
+
+    // packageManager 字段优先级高于锁文件
+    assert.equal(detectPackageManager(dir, { packageManager: 'bun@1.2.0' }), 'bun');
+    assert.equal(detectPackageManager(dir, {}), 'pnpm');
+    assert.equal(isBackgroundPackageScript('db:studio', 'prisma studio'), true);
+    assert.equal(isBackgroundPackageScript('check', 'vite --version'), false);
+
+    // 保留带前导/尾随空格的原始脚本键名，不误裁剪为另一条脚本
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        scripts: {
+          ' dev ': 'echo spaced',
+          dev: 'echo plain',
+        },
+      })
+    );
+    const spacedCfg = loadWorkspaceConfig(dir);
+    assert.deepEqual(
+      spacedCfg.items.map((i) => [i.id, i.commandPreview]),
+      [
+        ['pkg: dev ', "pnpm run ' dev '"],
+        ['pkg:dev', 'pnpm run dev'],
+      ]
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('loadWorkspaceConfig 遵循配置优先级：tasks.json 覆盖 package.json，launch.json 与 package.json 可共存', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-run-pkg-prio-'));
+  try {
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'prio-demo',
+        scripts: { dev: 'vite', test: 'node --test' },
+      })
+    );
+    mkdirSync(join(dir, '.vscode'), { recursive: true });
+    writeFileSync(
+      join(dir, '.vscode/launch.json'),
+      JSON.stringify({
+        version: '0.2.0',
+        configurations: [{ name: 'Server', type: 'node', request: 'launch', program: 'index.js' }],
+      })
+    );
+
+    // 仅有 launch.json 且无 tasks.json 时，应同时加载 launch 配置与 package.json scripts
+    const withLaunch = loadWorkspaceConfig(dir);
+    assert.equal(withLaunch.files.launchJson, join(dir, '.vscode/launch.json'));
+    assert.equal(withLaunch.files.packageJson, join(dir, 'package.json'));
+    assert.deepEqual(
+      withLaunch.items.map((i) => i.id),
+      ['launch:Server', 'pkg:dev', 'pkg:test']
+    );
+
+    // 一旦存在有效 .vscode/tasks.json，优先使用显式配置，不再混入 package.json scripts
+    writeFileSync(
+      join(dir, '.vscode/tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [{ label: 'custom', type: 'shell', command: 'echo ok' }],
+      })
+    );
+    const withTasks = loadWorkspaceConfig(dir);
+    assert.equal(withTasks.files.tasksJson, join(dir, '.vscode/tasks.json'));
+    assert.equal(withTasks.files.packageJson, null);
+    assert.deepEqual(
+      withTasks.items.map((i) => i.id),
+      ['task:custom', 'launch:Server']
+    );
+
+    // .vscode/tasks.json 语法损坏时只报警告，不静默回退掩盖错误
+    writeFileSync(join(dir, '.vscode/tasks.json'), '{ bad json');
+    const brokenTasks = loadWorkspaceConfig(dir);
+    assert.equal(brokenTasks.warnings.length, 1);
+    assert.equal(brokenTasks.warnings[0].file, '.vscode/tasks.json');
+    assert.equal(brokenTasks.files.packageJson, null);
+
+    // 无 .vscode/tasks.json 且 package.json 语法损坏时，给出警告并保留 files.packageJson 入口便于打开修复
+    rmSync(join(dir, '.vscode/tasks.json'));
+    writeFileSync(join(dir, 'package.json'), '{ broken pkg');
+    const brokenPkg = loadWorkspaceConfig(dir);
+    assert.equal(brokenPkg.warnings.length, 1);
+    assert.equal(brokenPkg.warnings[0].file, 'package.json');
+    assert.equal(brokenPkg.files.packageJson, join(dir, 'package.json'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

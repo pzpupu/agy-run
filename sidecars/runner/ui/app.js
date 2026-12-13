@@ -22,7 +22,11 @@ const {
   getFilteredGroups,
   hasActiveConversationAgent,
   isActive,
+  normalizeLayoutMode,
   pathToUri,
+  pickDefaultActiveTaskId,
+  resolveEffectiveLayout,
+  SPLIT_MIN_WIDTH,
   STATUS_COMMENT_ID,
   stripAnsi,
   uriToPath,
@@ -49,6 +53,23 @@ const ANSI_CODES = new Set([30, 31, 32, 33, 34, 35, 36, 37, 90, 91, 92, 93, 94, 
 const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)\.(?:go|ts|tsx|js|jsx|mjs|cjs|py|dart|rs|java|kt|swift|c|cc|cpp|h|css|scss|vue|svelte|json|yaml|yml|toml|sql|sh))(?::(\d+)(?::(\d+))?)?/g;
 const WORKSPACE_BOOT_TIMEOUT_MS = 1500;
 const FETCH_TIMEOUT_MS = 8000;
+const LAYOUT_STORAGE_KEY = 'agy-run:layout-mode';
+const SIDEBAR_WIDTH_STORAGE_KEY = 'agy-run:sidebar-width';
+const DRAWER_HEIGHT_STORAGE_KEY = 'agy-run:drawer-height';
+
+function readStoredSetting(key) {
+  try {
+    return window.localStorage?.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStoredSetting(key, value) {
+  try {
+    window.localStorage?.setItem(key, String(value));
+  } catch {}
+}
 
 /**
  * 将静态 HTML 上的 data-i18n 属性水合为当前语言文案。
@@ -60,7 +81,7 @@ function applyStaticLocalization() {
     node.textContent = t(node.dataset.i18n);
   }
   for (const node of document.querySelectorAll('[data-i18n-title]')) {
-    node.title = t(node.dataset.i18nTitle);
+    setTooltip(node, t(node.dataset.i18nTitle));
   }
   for (const node of document.querySelectorAll('[data-i18n-aria-label]')) {
     node.setAttribute('aria-label', t(node.dataset.i18nAriaLabel));
@@ -130,6 +151,9 @@ const state = {
   lastRenderedWorkspace: null,
   autoFollow: true,
   drawerExpanded: false,
+  drawerDismissed: false,
+  preferredLayout: normalizeLayoutMode(readStoredSetting(LAYOUT_STORAGE_KEY)),
+  effectiveLayout: 'stacked',
   configMenuOpen: false,
   aiMenuOpen: false,
   savedSelection: '',
@@ -158,9 +182,11 @@ const el = {
   openLaunchItem: document.getElementById('openLaunchItem'),
   reloadBtn: document.getElementById('reloadBtn'),
   reloadIcon: document.getElementById('reloadIcon'),
+  layoutToggleBtn: document.getElementById('layoutToggleBtn'),
   filterBar: document.getElementById('filterBar'),
   warningsBar: document.getElementById('warningsBar'),
   warningsText: document.getElementById('warningsText'),
+  workspaceBody: document.getElementById('workspaceBody'),
   listScroll: document.getElementById('listScroll'),
   emptyState: document.getElementById('emptyState'),
   emptyTitle: document.getElementById('emptyTitle'),
@@ -194,6 +220,7 @@ const el = {
   logView: document.getElementById('logView'),
   jumpBottomBtn: document.getElementById('jumpBottomBtn'),
   toast: document.getElementById('toast'),
+  tooltip: document.getElementById('tooltip'),
 };
 
 let toastTimer = null;
@@ -204,6 +231,156 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     el.toast.classList.remove('visible');
   }, 2100);
+}
+
+/**
+ * 统一悬浮提示控制器：
+ * - 通过 data-tooltip 接管按钮与交互控件提示，并移除原生 title 避免双层重叠；
+ * - 自动按视口边界上下翻转、左右防溢出，并在连续划过相邻按钮时提供即时切换体验。
+ */
+const tooltipCtrl = (() => {
+  let activeTarget = null;
+  let showTimer = null;
+  let lastHiddenAt = 0;
+
+  function position(target) {
+    const tip = el.tooltip;
+    if (!tip || !target || !target.isConnected) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+
+    const tipW = tip.offsetWidth;
+    const tipH = tip.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const gap = 7;
+    const margin = 8;
+
+    const spaceBelow = vh - rect.bottom;
+    const spaceAbove = rect.top;
+    const placeTop = spaceBelow < tipH + gap + margin && spaceAbove > spaceBelow;
+    const top = placeTop
+      ? Math.max(margin, rect.top - tipH - gap)
+      : Math.min(vh - tipH - margin, rect.bottom + gap);
+    const idealLeft = rect.left + rect.width / 2 - tipW / 2;
+    const left = Math.max(margin, Math.min(vw - tipW - margin, idealLeft));
+
+    tip.dataset.placement = placeTop ? 'top' : 'bottom';
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }
+
+  function showNow(target) {
+    const tip = el.tooltip;
+    if (!tip || !target || !target.isConnected) return;
+    const text = (target.dataset.tooltip || '').trim();
+    if (!text) {
+      hide();
+      return;
+    }
+    if (state.configMenuOpen && el.configBtn === target) return;
+    if (state.aiMenuOpen && el.aiMenuBtn === target) return;
+
+    activeTarget = target;
+    tip.textContent = text;
+    position(target);
+    tip.setAttribute('aria-hidden', 'false');
+    tip.classList.add('visible');
+  }
+
+  function scheduleShow(target, { immediate = false } = {}) {
+    clearTimeout(showTimer);
+    if (!target || !(target.dataset.tooltip || '').trim()) {
+      hide();
+      return;
+    }
+    const alreadyVisible = Boolean(el.tooltip?.classList.contains('visible'));
+    const warm = alreadyVisible || (Date.now() - lastHiddenAt < 320);
+    const delay = immediate ? 0 : warm ? 45 : 260;
+    if (delay === 0) {
+      showNow(target);
+      return;
+    }
+    activeTarget = target;
+    showTimer = setTimeout(() => {
+      if (activeTarget === target) showNow(target);
+    }, delay);
+  }
+
+  function hide({ rememberWarm = true } = {}) {
+    clearTimeout(showTimer);
+    showTimer = null;
+    const tip = el.tooltip;
+    if (tip && tip.classList.contains('visible')) {
+      tip.classList.remove('visible');
+      tip.setAttribute('aria-hidden', 'true');
+      if (rememberWarm) lastHiddenAt = Date.now();
+    }
+    activeTarget = null;
+  }
+
+  function refreshIfActive(target) {
+    if (!target || activeTarget !== target) return;
+    const tip = el.tooltip;
+    if (!tip || !tip.classList.contains('visible')) return;
+    const text = (target.dataset.tooltip || '').trim();
+    if (!text) {
+      hide({ rememberWarm: false });
+      return;
+    }
+    tip.textContent = text;
+    position(target);
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target?.closest?.('[data-tooltip]');
+    if (!target) {
+      if (activeTarget) hide();
+      return;
+    }
+    if (target === activeTarget) return;
+    scheduleShow(target);
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    if (!activeTarget) return;
+    const next = e.relatedTarget?.closest?.('[data-tooltip]');
+    if (next === activeTarget) return;
+    if (!next) hide();
+  });
+
+  document.addEventListener('focusin', (e) => {
+    const target = e.target?.closest?.('[data-tooltip]');
+    if (target && target.matches?.(':focus-visible')) {
+      scheduleShow(target, { immediate: true });
+    }
+  });
+
+  document.addEventListener('focusout', () => hide({ rememberWarm: false }));
+  document.addEventListener('pointerdown', () => hide({ rememberWarm: false }), true);
+  document.addEventListener('keydown', () => hide({ rememberWarm: false }), true);
+  document.addEventListener('scroll', () => hide({ rememberWarm: false }), true);
+  window.addEventListener('blur', () => hide({ rememberWarm: false }));
+
+  return { hide, refreshIfActive };
+})();
+
+/**
+ * 为按钮或交互元素设置统一的自定义悬浮提示（并同步移除原生 title 防止重叠）。
+ */
+function setTooltip(node, text) {
+  if (!node) return;
+  const clean = String(text || '').trim();
+  node.removeAttribute('title');
+  if (clean) {
+    node.dataset.tooltip = clean;
+    if (!node.textContent?.trim() && !node.getAttribute('aria-label')) {
+      node.setAttribute('aria-label', clean);
+    }
+  } else {
+    delete node.dataset.tooltip;
+  }
+  tooltipCtrl.refreshIfActive(node);
 }
 
 /**
@@ -308,6 +485,55 @@ function iconCheck() {
   return createSvg([
     { tag: 'polyline', attrs: { points: '5 12.5 10 17.5 19.5 7.5', 'stroke-width': '2.3' } },
   ], 12);
+}
+function iconLayoutSplit() {
+  return createSvg([
+    { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2.5', 'stroke-width': '1.9' } },
+    { tag: 'line', attrs: { x1: '14.5', y1: '4', x2: '14.5', y2: '20', 'stroke-width': '1.9' } },
+  ], 15.5);
+}
+function iconLayoutStacked() {
+  return createSvg([
+    { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2.5', 'stroke-width': '1.9' } },
+    { tag: 'line', attrs: { x1: '3', y1: '13.5', x2: '21', y2: '13.5', 'stroke-width': '1.9' } },
+  ], 15.5);
+}
+
+/**
+ * 同步当前生效布局模式（双列 / 上下）到根节点、分栏拖拽提示与右上角切换按钮。
+ */
+function syncLayoutMode() {
+  const width = el.app?.getBoundingClientRect().width || window.innerWidth || 0;
+  const effective = resolveEffectiveLayout(state.preferredLayout, width, SPLIT_MIN_WIDTH);
+  state.effectiveLayout = effective;
+  el.app.dataset.layout = effective;
+
+  const isSplitPreferred = state.preferredLayout === 'split';
+  const isSplitNarrow = isSplitPreferred && effective !== 'split';
+  if (el.layoutToggleBtn) {
+    el.layoutToggleBtn.classList.toggle('active', effective === 'split');
+    el.layoutToggleBtn.setAttribute('aria-pressed', String(isSplitPreferred));
+    setTooltip(
+      el.layoutToggleBtn,
+      isSplitNarrow
+        ? t('titleLayoutSplitNarrow')
+        : isSplitPreferred
+          ? t('titleLayoutSwitchToStacked')
+          : t('titleLayoutSwitchToSplit')
+    );
+    el.layoutToggleBtn.replaceChildren(isSplitPreferred ? iconLayoutSplit() : iconLayoutStacked());
+  }
+  if (el.drawerResizer) {
+    setTooltip(el.drawerResizer, effective === 'split' ? t('drawerResizerSplitTitle') : t('drawerResizerTitle'));
+  }
+  if (el.expandDrawerBtn && state.selectedId) {
+    setTooltip(
+      el.expandDrawerBtn,
+      effective === 'split'
+        ? (state.drawerExpanded ? t('drawerRestoreSplitTitle') : t('drawerExpandSplitTitle'))
+        : (state.drawerExpanded ? t('drawerRestoreTitle') : t('drawerExpandTitle'))
+    );
+  }
 }
 
 /**
@@ -502,7 +728,7 @@ function renderHeader() {
     }
     el.otherWsDot.hidden = others.length === 0;
     if (others.length > 0) {
-      el.otherWsDot.title = others.map((o) => t('otherWorkspaceRunning', { name: o.workspaceName, count: o.activeCount })).join('\n');
+      setTooltip(el.otherWsDot, others.map((o) => t('otherWorkspaceRunning', { name: o.workspaceName, count: o.activeCount })).join('\n'));
     }
   } else {
     el.wsSelectWrap.hidden = true;
@@ -517,14 +743,17 @@ function renderHeader() {
   el.runningToggleBtn.hidden = summary.totalActive === 0;
   el.runningToggleBtn.classList.toggle('active', state.runningOnly);
   el.runningToggleBtn.setAttribute('aria-pressed', String(state.runningOnly));
-  el.runningToggleBtn.title = state.runningOnly
-    ? t('titleShowAll')
-    : t('titleRunningOnlyCount', { count: summary.totalActive });
+  setTooltip(
+    el.runningToggleBtn,
+    state.runningOnly
+      ? t('titleShowAll')
+      : t('titleRunningOnlyCount', { count: summary.totalActive })
+  );
   el.runningCount.textContent = String(summary.totalActive);
 
   // 顶栏「全部停止」仅作用于已配置任务，不误停未入库的「其他进程」
   el.stopAllBtn.hidden = summary.configuredActive === 0;
-  el.stopAllBtn.title = t('titleStopAllCount', { count: summary.configuredActive });
+  setTooltip(el.stopAllBtn, t('titleStopAllCount', { count: summary.configuredActive }));
   syncTabTitle(summary);
 
   const canOpenPane = Boolean(window.sidecar?.ui?.toggleAuxPane);
@@ -536,15 +765,20 @@ function renderHeader() {
   el.configMenuWrap.hidden = !hasAnyConfig;
   el.openTasksItem.hidden = !tasksPath;
   el.openTasksItem.dataset.path = tasksPath;
+  if (tasksPath) setTooltip(el.openTasksItem, t('titleOpenFile', { file: '.vscode/tasks.json' }));
   el.openLaunchItem.hidden = !launchPath;
   el.openLaunchItem.dataset.path = launchPath;
-  el.configBtn.title = hasBoth
-    ? t('titleOpenConfigDir')
-    : tasksPath
-      ? t('titleOpenFile', { file: '.vscode/tasks.json' })
-      : launchPath
-        ? t('titleOpenFile', { file: '.vscode/launch.json' })
-        : t('titleOpenConfig');
+  if (launchPath) setTooltip(el.openLaunchItem, t('titleOpenFile', { file: '.vscode/launch.json' }));
+  setTooltip(
+    el.configBtn,
+    hasBoth
+      ? t('titleOpenConfigDir')
+      : tasksPath
+        ? t('titleOpenFile', { file: '.vscode/tasks.json' })
+        : launchPath
+          ? t('titleOpenFile', { file: '.vscode/launch.json' })
+          : t('titleOpenConfig')
+  );
   if (!hasBoth) {
     closeConfigMenu();
   }
@@ -585,6 +819,12 @@ function renderFilterBar() {
     btn.type = 'button';
     btn.className = `pill-btn${state.filterKind === def.key ? ' active' : ''}`;
     btn.textContent = def.label;
+    setTooltip(
+      btn,
+      def.key === 'all'
+        ? t('titleFilterAll', { count: items.length })
+        : t('titleFilterKind', { label: def.label, count: counts[def.key] || 0 })
+    );
     btn.addEventListener('click', () => {
       if (state.filterKind === def.key) return;
       state.filterKind = def.key;
@@ -610,14 +850,17 @@ function buildStatusTile(item, effectiveStatus, isPending) {
   tile.dataset.status = isPending ? 'starting' : effectiveStatus;
 
   if (!item.runnable) {
-    tile.disabled = true;
-    tile.title = item.unsupportedReason || t('tileUnsupported');
+    tile.setAttribute('aria-disabled', 'true');
+    setTooltip(tile, item.unsupportedReason || t('tileUnsupported'));
     tile.appendChild(iconDisabled());
+    tile.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
     return tile;
   }
 
   if (isPending || effectiveStatus === 'starting' || effectiveStatus === 'stopping') {
-    tile.title = effectiveStatus === 'stopping' ? t('tileStopping') : t('tileStarting');
+    setTooltip(tile, effectiveStatus === 'stopping' ? t('tileStopping') : t('tileStarting'));
     tile.appendChild(iconSpinner());
     tile.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -627,9 +870,12 @@ function buildStatusTile(item, effectiveStatus, isPending) {
   }
 
   if (effectiveStatus === 'ready' || effectiveStatus === 'running') {
-    tile.title = item.run?.external
-      ? t('tileExternalRunning', { pid: item.run.pid })
-      : t('tileRunning');
+    setTooltip(
+      tile,
+      item.run?.external
+        ? t('tileExternalRunning', { pid: item.run.pid })
+        : t('tileRunning')
+    );
     const glow = document.createElement('span');
     glow.className = 'tile-glow-dot';
     tile.appendChild(glow);
@@ -641,7 +887,7 @@ function buildStatusTile(item, effectiveStatus, isPending) {
   }
 
   if (effectiveStatus === 'failed') {
-    tile.title = t('tileFailedRetry');
+    setTooltip(tile, t('tileFailedRetry'));
     tile.appendChild(iconAlert());
     tile.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -650,7 +896,7 @@ function buildStatusTile(item, effectiveStatus, isPending) {
     return tile;
   }
 
-  tile.title = effectiveStatus === 'succeeded' ? t('tileRerun') : t('tileStart');
+  setTooltip(tile, effectiveStatus === 'succeeded' ? t('tileRerun') : t('tileStart'));
   tile.appendChild(iconPlay());
   tile.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -710,7 +956,7 @@ function buildTaskCard(item) {
       chip.type = 'button';
       chip.className = `member-chip${state.selectedId === m.id ? ' active' : ''}`;
       chip.dataset.memberId = m.id;
-      chip.title = t('memberLogsTitle', { label: m.label });
+      setTooltip(chip, t('memberLogsTitle', { label: m.label }));
       const md = document.createElement('span');
       md.className = 'mini-dot';
       md.dataset.status = m.status;
@@ -767,7 +1013,7 @@ function buildTaskCard(item) {
       saveBtn.type = 'button';
       saveBtn.className = 'ctrl-btn';
       saveBtn.disabled = isPending || effectiveStatus === 'stopping';
-      saveBtn.title = t('btnSaveTaskTitle');
+      setTooltip(saveBtn, t('btnSaveTaskTitle'));
       saveBtn.appendChild(iconPlus());
       saveBtn.addEventListener('click', () => { void saveUnmanagedTask(item.id); });
       actions.appendChild(saveBtn);
@@ -776,7 +1022,7 @@ function buildTaskCard(item) {
       stopBtn.type = 'button';
       stopBtn.className = 'ctrl-btn stop';
       stopBtn.disabled = isPending || effectiveStatus === 'stopping';
-      stopBtn.title = t('btnStopExternalTitle');
+      setTooltip(stopBtn, t('btnStopExternalTitle'));
       stopBtn.appendChild(iconStop());
       stopBtn.addEventListener('click', () => { void stopUnmanagedTask(item.id); });
       actions.appendChild(stopBtn);
@@ -785,7 +1031,7 @@ function buildTaskCard(item) {
       restartBtn.type = 'button';
       restartBtn.className = 'ctrl-btn';
       restartBtn.disabled = isPending;
-      restartBtn.title = run.external ? t('btnRestartTakeoverTitle') : t('btnRestartTitle');
+      setTooltip(restartBtn, run.external ? t('btnRestartTakeoverTitle') : t('btnRestartTitle'));
       const rIcon = iconRestart();
       if (isPending) rIcon.classList.add('spinner-ring');
       restartBtn.appendChild(rIcon);
@@ -796,7 +1042,7 @@ function buildTaskCard(item) {
       stopBtn.type = 'button';
       stopBtn.className = 'ctrl-btn stop';
       stopBtn.disabled = isPending;
-      stopBtn.title = run.external ? t('btnStopExternalTitle') : t('btnStopTitle');
+      setTooltip(stopBtn, run.external ? t('btnStopExternalTitle') : t('btnStopTitle'));
       stopBtn.appendChild(iconStop());
       stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
       actions.appendChild(stopBtn);
@@ -817,7 +1063,7 @@ function buildTaskCard(item) {
       const ub = document.createElement('button');
       ub.type = 'button';
       ub.className = 'url-chip';
-      ub.title = t('urlOpenTitle', { url: u });
+      setTooltip(ub, t('urlOpenTitle', { url: u }));
       const labelSpan = document.createElement('span');
       labelSpan.className = 'url-chip-label';
       labelSpan.textContent = u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
@@ -832,7 +1078,7 @@ function buildTaskCard(item) {
       const cb = document.createElement('button');
       cb.type = 'button';
       cb.className = 'url-copy-btn';
-      cb.title = t('urlCopyTitle', { url: u });
+      setTooltip(cb, t('urlCopyTitle', { url: u }));
       cb.setAttribute('aria-label', t('urlCopyTitle', { url: u }));
       cb.appendChild(iconCopy());
       let copyResetTimer = null;
@@ -943,6 +1189,7 @@ function renderList({ animate = false } = {}) {
     resetBtn.type = 'button';
     resetBtn.className = 'btn-ghost';
     resetBtn.textContent = t('btnShowAll');
+    setTooltip(resetBtn, t('titleShowAllTasks'));
     resetBtn.addEventListener('click', () => {
       state.filterKind = 'all';
       state.runningOnly = false;
@@ -959,6 +1206,7 @@ function renderList({ animate = false } = {}) {
     const sec = document.createElement('section');
     sec.className = 'section';
     sec.dataset.group = group.key;
+    sec.dataset.count = String(group.items.length);
 
     if (showHeadings) {
       const heading = document.createElement('div');
@@ -1003,11 +1251,13 @@ function renderList({ animate = false } = {}) {
       const prev = prevRects.get(card.dataset.id);
       if (prev) {
         const next = card.getBoundingClientRect();
+        const rawDeltaX = prev.left - next.left;
         const rawDeltaY = prev.top - next.top;
-        if (Math.abs(rawDeltaY) >= 2) {
+        if (Math.abs(rawDeltaX) >= 2 || Math.abs(rawDeltaY) >= 2) {
+          const clampedDeltaX = Math.max(-420, Math.min(420, rawDeltaX));
           const clampedDeltaY = Math.max(-420, Math.min(420, rawDeltaY));
           card.style.transition = 'none';
-          card.style.transform = `translateY(${clampedDeltaY}px)`;
+          card.style.transform = `translate(${clampedDeltaX}px, ${clampedDeltaY}px)`;
           if (rawDeltaY > 40) {
             card.classList.add('reordering-elevated');
           }
@@ -1105,8 +1355,11 @@ function updateDrawerMeta(item) {
     const dur = formatDuration(run.startedAt, run.endedAt);
     if (dur) parts.push(dur);
   }
-  el.drawerMeta.textContent = parts.join(' · ');
+  const metaText = parts.join(' · ');
+  el.drawerMeta.textContent = metaText;
   el.drawerMeta.classList.toggle('err', effectiveStatus === 'failed');
+  const tipParts = [item.label, metaText, item.commandPreview].filter(Boolean);
+  setTooltip(el.drawerName, tipParts.join('\n'));
 }
 
 function renderDrawerHeader() {
@@ -1115,18 +1368,25 @@ function renderDrawerHeader() {
     closeAiMenu();
     el.logDrawer.classList.remove('open', 'expanded');
     el.logDrawer.setAttribute('aria-hidden', 'true');
+    el.workspaceBody?.classList.remove('drawer-open', 'drawer-expanded');
     return;
   }
 
   el.logDrawer.classList.add('open');
   el.logDrawer.classList.toggle('expanded', state.drawerExpanded);
   el.logDrawer.setAttribute('aria-hidden', 'false');
-  el.expandDrawerBtn.title = state.drawerExpanded ? t('drawerRestoreTitle') : t('drawerExpandTitle');
+  el.workspaceBody?.classList.add('drawer-open');
+  el.workspaceBody?.classList.toggle('drawer-expanded', state.drawerExpanded);
+  setTooltip(
+    el.expandDrawerBtn,
+    state.effectiveLayout === 'split'
+      ? (state.drawerExpanded ? t('drawerRestoreSplitTitle') : t('drawerExpandSplitTitle'))
+      : (state.drawerExpanded ? t('drawerRestoreTitle') : t('drawerExpandTitle'))
+  );
 
   const effectiveStatus = getEffectiveStatus(item);
   el.drawerDot.dataset.status = effectiveStatus;
   el.drawerName.textContent = item.label;
-  el.drawerName.title = item.commandPreview || item.label;
   updateDrawerMeta(item);
 
   const compoundItem = item.kind === 'compound'
@@ -1159,7 +1419,10 @@ function renderDrawerHeader() {
   }
   el.stderrOnlyBtn.hidden = stderrTotal === 0;
   el.stderrOnlyBtn.classList.toggle('active', state.stderrOnly);
+  setTooltip(el.stderrOnlyBtn, state.stderrOnly ? t('drawerShowAllLogsTitle') : t('drawerStderrOnlyTitle'));
   el.stderrCount.textContent = String(stderrTotal);
+  el.copyLogsBtn.hidden = logs.length === 0;
+  el.clearLogsBtn.hidden = logs.length === 0;
 
   const hasContext = effectiveStatus === 'failed' || logs.length > 0;
   const canAttach = Boolean(window.sidecar?.conversationId && window.sidecar?.ui?.addArtifactComment);
@@ -1225,12 +1488,14 @@ function renderDrawerLogs() {
         saveBtn.className = 'btn-primary sm';
         saveBtn.disabled = isBusy;
         saveBtn.textContent = t('btnSaveTask');
+        setTooltip(saveBtn, t('btnSaveTaskTitle'));
         saveBtn.addEventListener('click', () => { void saveUnmanagedTask(item.id); });
         const stopBtn = document.createElement('button');
         stopBtn.type = 'button';
         stopBtn.className = 'btn-ghost';
         stopBtn.disabled = isBusy;
         stopBtn.textContent = t('btnStopProcess');
+        setTooltip(stopBtn, t('btnStopExternalTitle'));
         stopBtn.addEventListener('click', () => { void stopUnmanagedTask(item.id); });
         btns.appendChild(saveBtn);
         btns.appendChild(stopBtn);
@@ -1239,11 +1504,13 @@ function renderDrawerLogs() {
         restartBtn.type = 'button';
         restartBtn.className = 'btn-primary sm';
         restartBtn.textContent = t('btnRestartAttach');
+        setTooltip(restartBtn, t('btnRestartTakeoverTitle'));
         restartBtn.addEventListener('click', () => { void runAction('restart', item.id); });
         const stopBtn = document.createElement('button');
         stopBtn.type = 'button';
         stopBtn.className = 'btn-ghost';
         stopBtn.textContent = t('btnStopProcess');
+        setTooltip(stopBtn, t('btnStopExternalTitle'));
         stopBtn.addEventListener('click', () => { void runAction('stop', item.id); });
         btns.appendChild(restartBtn);
         btns.appendChild(stopBtn);
@@ -1253,16 +1520,36 @@ function renderDrawerLogs() {
       el.jumpBottomBtn.classList.remove('visible');
       return;
     }
+    const effectiveStatus = getEffectiveStatus(item);
+    const active = isActive(effectiveStatus) || state.pendingActions.has(item.id);
     const empty = document.createElement('div');
-    empty.className = 'log-empty';
-    const txt = document.createElement('span');
-    txt.textContent = t('logEmptyNone');
+    empty.className = 'log-empty stack';
+    const txt = document.createElement('div');
+    txt.className = 'log-empty-title';
+    txt.textContent = active
+      ? t('logEmptyWaiting')
+      : (!item.runnable ? (item.unsupportedReason || t('tileUnsupported')) : t('logEmptyNone'));
     empty.appendChild(txt);
-    if (item.runnable && !isActive(getEffectiveStatus(item))) {
+    if (!active && item.kind !== 'compound') {
+      const compactCmd = compactCommandPreview(item.commandPreview, item.relativeCwd, state.activeWorkspace);
+      if (compactCmd) {
+        const cmdEl = document.createElement('div');
+        cmdEl.className = 'log-empty-sub';
+        cmdEl.textContent = compactCmd;
+        cmdEl.title = item.commandPreview || compactCmd;
+        empty.appendChild(cmdEl);
+      }
+    }
+    if (item.runnable && !active) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-primary sm';
-      btn.textContent = t('btnStart');
+      btn.appendChild(iconPlay());
+      const btnLabel = document.createElement('span');
+      const isRerun = effectiveStatus === 'succeeded' || effectiveStatus === 'failed';
+      btnLabel.textContent = isRerun ? t('tileRerun') : t('btnStart');
+      btn.appendChild(btnLabel);
+      setTooltip(btn, isRerun ? t('titleRerunTask', { label: item.label }) : t('titleStartTask', { label: item.label }));
       btn.addEventListener('click', () => { void runAction('start', item.id); });
       empty.appendChild(btn);
     }
@@ -1280,6 +1567,7 @@ function renderDrawerLogs() {
     btn.type = 'button';
     btn.className = 'btn-ghost';
     btn.textContent = t('btnViewAllLogs');
+    setTooltip(btn, t('drawerShowAllLogsTitle'));
     btn.addEventListener('click', () => {
       state.stderrOnly = false;
       renderDrawerHeader();
@@ -1352,13 +1640,25 @@ function renderAll({ animate = false } = {}) {
   renderDrawerHeader();
 }
 
+function closeLogDrawer({ dismissed = true } = {}) {
+  state.selectedId = null;
+  state.parentCompoundId = null;
+  state.drawerExpanded = false;
+  if (dismissed) state.drawerDismissed = true;
+  closeAiMenu();
+  syncSelectedCardClasses();
+  renderDrawerHeader();
+}
+
 async function selectTask(id, { fromCompoundId = null, skipListSync = false } = {}) {
+  const target = getAllViewItems(state.snapshot).find((i) => i.id === id);
+  if (!target) return;
   const changed = state.selectedId !== id;
   state.selectedId = id;
-  const target = getAllViewItems(state.snapshot).find((i) => i.id === id);
+  state.drawerDismissed = false;
   if (fromCompoundId) {
     state.parentCompoundId = fromCompoundId;
-  } else if (target?.kind === 'compound') {
+  } else if (target.kind === 'compound') {
     state.parentCompoundId = id;
   } else {
     state.parentCompoundId = null;
@@ -1373,11 +1673,9 @@ async function selectTask(id, { fromCompoundId = null, skipListSync = false } = 
     syncSelectedCardClasses();
   }
   renderDrawerHeader();
+  renderDrawerLogs();
   if (!state.activeWorkspace) return;
-  if (target?.unmanaged) {
-    renderDrawerLogs();
-    return;
-  }
+  if (target.unmanaged) return;
   try {
     const res = await fetchWithTimeout(`/api/task/logs?workspace=${encodeURIComponent(state.activeWorkspace)}&id=${encodeURIComponent(id)}`);
     if (res.ok && state.selectedId === id) {
@@ -1528,6 +1826,8 @@ async function loadWorkspace(workspacePath, { reload = false } = {}) {
     state.snapshot = null;
     state.selectedId = null;
     state.parentCompoundId = null;
+    state.drawerExpanded = false;
+    state.drawerDismissed = false;
     state.pendingActions.clear();
     state.lastRenderedLayoutKey = '';
     state.lastRenderedWorkspace = null;
@@ -1545,6 +1845,8 @@ async function loadWorkspace(workspacePath, { reload = false } = {}) {
     state.snapshot = null;
     state.selectedId = null;
     state.parentCompoundId = null;
+    state.drawerExpanded = false;
+    state.drawerDismissed = false;
     state.pendingActions.clear();
     state.lastRenderedLayoutKey = '';
     state.lastRenderedWorkspace = null;
@@ -1574,6 +1876,13 @@ async function loadWorkspace(workspacePath, { reload = false } = {}) {
     if (state.selectedId && !getAllViewItems(state.snapshot).some((i) => i.id === state.selectedId)) {
       state.selectedId = null;
       state.parentCompoundId = null;
+      state.drawerExpanded = false;
+    }
+    if (!state.selectedId && !state.drawerDismissed) {
+      const defaultActiveId = pickDefaultActiveTaskId(state.snapshot);
+      if (defaultActiveId) {
+        state.selectedId = defaultActiveId;
+      }
     }
     renderAll();
     autoSyncWorkspaceStatus();
@@ -1768,35 +2077,60 @@ function handleSseEvent(eventName, payload) {
   }
 }
 
-// 拖拽调整控制台抽屉高度
+// 拖拽调整控制台尺寸（双列模式左右调分栏宽度，上下模式垂直调抽屉高度）
 (() => {
   let dragging = false;
+  let dragMode = 'stacked';
+  let startX = 0;
   let startY = 0;
+  let startSidebarWidth = 0;
   let startHeight = 0;
+  let latestSidebarWidth = 0;
+  let latestDrawerHeight = 0;
 
   el.drawerResizer.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     dragging = true;
+    dragMode = state.effectiveLayout;
+    startX = e.clientX;
     startY = e.clientY;
+    startSidebarWidth = el.listScroll.getBoundingClientRect().width;
     startHeight = el.logDrawer.getBoundingClientRect().height;
+    latestSidebarWidth = startSidebarWidth;
+    latestDrawerHeight = startHeight;
     state.drawerExpanded = false;
     el.logDrawer.classList.remove('expanded');
+    el.workspaceBody?.classList.remove('drawer-expanded');
     el.logDrawer.classList.add('dragging');
+    el.workspaceBody?.classList.add('resizing');
     el.drawerResizer.setPointerCapture?.(e.pointerId);
     e.preventDefault();
   });
 
   window.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    const totalH = el.app.getBoundingClientRect().height || window.innerHeight;
-    const nextH = Math.max(160, Math.min(totalH * 0.82, startHeight + (startY - e.clientY)));
-    document.documentElement.style.setProperty('--ar-drawer-height', `${Math.round(nextH)}px`);
+    if (dragMode === 'split') {
+      const totalW = el.workspaceBody?.getBoundingClientRect().width || el.app.getBoundingClientRect().width || window.innerWidth;
+      const maxSidebarW = Math.max(230, Math.min(480, totalW - 260));
+      latestSidebarWidth = Math.round(Math.max(230, Math.min(maxSidebarW, startSidebarWidth + (startX - e.clientX))));
+      document.documentElement.style.setProperty('--ar-sidebar-width', `${latestSidebarWidth}px`);
+    } else {
+      const totalH = el.workspaceBody?.getBoundingClientRect().height || el.app.getBoundingClientRect().height || window.innerHeight;
+      latestDrawerHeight = Math.round(Math.max(160, Math.min(totalH * 0.82, startHeight + (startY - e.clientY))));
+      document.documentElement.style.setProperty('--ar-drawer-height', `${latestDrawerHeight}px`);
+    }
   });
 
   const stopDrag = () => {
     if (!dragging) return;
     dragging = false;
     el.logDrawer.classList.remove('dragging');
+    el.workspaceBody?.classList.remove('resizing');
+    if (dragMode === 'split' && latestSidebarWidth >= 230) {
+      writeStoredSetting(SIDEBAR_WIDTH_STORAGE_KEY, latestSidebarWidth);
+    } else if (dragMode === 'stacked' && latestDrawerHeight >= 160) {
+      writeStoredSetting(DRAWER_HEIGHT_STORAGE_KEY, latestDrawerHeight);
+    }
   };
   window.addEventListener('pointerup', stopDrag);
   window.addEventListener('pointercancel', stopDrag);
@@ -1806,6 +2140,17 @@ function handleSseEvent(eventName, payload) {
     renderDrawerHeader();
   });
 })();
+
+el.layoutToggleBtn?.addEventListener('click', () => {
+  state.preferredLayout = state.preferredLayout === 'split' ? 'stacked' : 'split';
+  writeStoredSetting(LAYOUT_STORAGE_KEY, state.preferredLayout);
+  syncLayoutMode();
+  if (state.preferredLayout === 'split' && state.effectiveLayout !== 'split') {
+    showToast(t('toastLayoutSplitNarrow'));
+  } else {
+    showToast(state.preferredLayout === 'split' ? t('toastLayoutSplit') : t('toastLayoutStacked'));
+  }
+});
 
 el.wsSelect.addEventListener('change', () => {
   void loadWorkspace(el.wsSelect.value);
@@ -1858,6 +2203,7 @@ el.configBtn.addEventListener('click', (e) => {
     return;
   }
   closeAiMenu();
+  tooltipCtrl.hide({ rememberWarm: false });
   state.configMenuOpen = true;
   el.configPopover.classList.add('open');
   el.configBtn.setAttribute('aria-expanded', 'true');
@@ -1924,10 +2270,18 @@ el.copyLogsBtn.addEventListener('click', async () => {
 el.clearLogsBtn.addEventListener('click', async () => {
   if (!state.activeWorkspace || !state.selectedId) return;
   const targetId = state.selectedId;
+  const item = getSelectedItem();
   state.logsById.set(targetId, []);
+  if (item?.run) item.run.logCount = 0;
   state.stderrOnly = false;
-  renderDrawerHeader();
-  renderDrawerLogs();
+  const effectiveStatus = getEffectiveStatus(item);
+  // 非运行且非失败任务清空日志后自动收起空日志区
+  if (item && !isActive(effectiveStatus) && effectiveStatus !== 'failed' && !item.run?.external) {
+    closeLogDrawer({ dismissed: false });
+  } else {
+    renderDrawerHeader();
+    renderDrawerLogs();
+  }
   try {
     const res = await fetchWithTimeout('/api/task/clear-logs', {
       method: 'POST',
@@ -1945,11 +2299,7 @@ el.expandDrawerBtn.addEventListener('click', () => {
 });
 
 el.closeDrawerBtn.addEventListener('click', () => {
-  state.selectedId = null;
-  state.parentCompoundId = null;
-  closeAiMenu();
-  syncSelectedCardClasses();
-  renderDrawerHeader();
+  closeLogDrawer({ dismissed: true });
 });
 
 el.aiMenuBtn.addEventListener('mousedown', (e) => { e.preventDefault(); });
@@ -1960,6 +2310,7 @@ el.aiMenuBtn.addEventListener('click', (e) => {
     return;
   }
   closeConfigMenu();
+  tooltipCtrl.hide({ rememberWarm: false });
   state.savedSelection = String(window.getSelection?.()?.toString() || '').trim();
   const hasSel = Boolean(state.savedSelection);
   el.attachContextLabel.textContent = hasSel ? t('drawerAttachSelection') : t('drawerAttachLogs');
@@ -2097,10 +2448,7 @@ document.addEventListener('keydown', (e) => {
       return;
     }
     if (state.selectedId) {
-      state.selectedId = null;
-      state.parentCompoundId = null;
-      syncSelectedCardClasses();
-      renderDrawerHeader();
+      closeLogDrawer({ dismissed: true });
       e.preventDefault();
     }
     return;
@@ -2241,6 +2589,20 @@ function applyWorkspaceUris(uris) {
 async function bootstrap() {
   applyStaticLocalization();
   syncThemeMode();
+  const savedSidebarW = Number(readStoredSetting(SIDEBAR_WIDTH_STORAGE_KEY));
+  if (Number.isFinite(savedSidebarW) && savedSidebarW >= 230 && savedSidebarW <= 480) {
+    document.documentElement.style.setProperty('--ar-sidebar-width', `${Math.round(savedSidebarW)}px`);
+  }
+  const savedDrawerH = Number(readStoredSetting(DRAWER_HEIGHT_STORAGE_KEY));
+  if (Number.isFinite(savedDrawerH) && savedDrawerH >= 160 && savedDrawerH <= 900) {
+    document.documentElement.style.setProperty('--ar-drawer-height', `${Math.round(savedDrawerH)}px`);
+  }
+  syncLayoutMode();
+  if (typeof ResizeObserver === 'function' && el.app) {
+    new ResizeObserver(() => syncLayoutMode()).observe(el.app);
+  } else {
+    window.addEventListener('resize', syncLayoutMode);
+  }
   if (window.sidecar && typeof window.sidecar.onWorkspaceChange === 'function') {
     window.sidecar.onWorkspaceChange(applyWorkspaceUris);
     state.bootTimer = setTimeout(() => {

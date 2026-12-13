@@ -6,6 +6,7 @@
 
 const ANSI_STRIP_REGEX = /\u001B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
 const STATUS_COMMENT_ID = 'agy-run:workspace-status';
+const SPLIT_MIN_WIDTH = 540;
 
 const GROUP_KINDS = [
   { kind: 'compound', titleKey: 'groupCompound' },
@@ -364,9 +365,56 @@ function buildTaskSignal(item, effectiveStatus, t, now = Date.now()) {
   return null;
 }
 
+/**
+ * 规范化布局模式配置（默认采用与 Antigravity 一致的双列布局 split）。
+ *
+ * @param {string | null | undefined} mode
+ * @returns {'split' | 'stacked'}
+ */
+function normalizeLayoutMode(mode) {
+  return mode === 'stacked' ? 'stacked' : 'split';
+}
+
+/**
+ * 结合用户偏好与当前视口宽度计算实际生效的布局模式；
+ * 面板宽度不足 SPLIT_MIN_WIDTH 时自动回退为上下布局，避免双栏过度挤压。
+ *
+ * @param {'split' | 'stacked'} preferredMode
+ * @param {number} viewportWidth
+ * @param {number} [minSplitWidth=SPLIT_MIN_WIDTH]
+ * @returns {'split' | 'stacked'}
+ */
+function resolveEffectiveLayout(preferredMode, viewportWidth, minSplitWidth = SPLIT_MIN_WIDTH) {
+  if (normalizeLayoutMode(preferredMode) !== 'split') return 'stacked';
+  return Number(viewportWidth) >= minSplitWidth ? 'split' : 'stacked';
+}
+
+/**
+ * 在首次加载工作区且用户未手动关闭日志区时，挑选当前正在运行的默认展示任务。
+ * 无运行中任务时返回 null，保持日志区隐藏。
+ *
+ * @param {object | null | undefined} snapshot
+ * @returns {string | null}
+ */
+function pickDefaultActiveTaskId(snapshot) {
+  if (!snapshot) return null;
+  const items = snapshot.items || [];
+  // 优先展示由 Sidecar 托管的活跃任务（有实时标准输出流），其次回退到活跃组合栈
+  const managedActive = items.find(
+    (item) => item.kind !== 'compound' && !item.run?.external && isActive(getEffectiveStatus(item))
+  );
+  if (managedActive) return managedActive.id;
+  const compoundActive = items.find(
+    (item) => item.kind === 'compound' && isActive(getEffectiveStatus(item))
+  );
+  if (compoundActive) return compoundActive.id;
+  return null;
+}
+
 globalThis.__agyRunViewModel = {
   ANSI_STRIP_REGEX,
   STATUS_COMMENT_ID,
+  SPLIT_MIN_WIDTH,
   GROUP_KINDS,
   KIND_ORDER,
   stripAnsi,
@@ -388,5 +436,8 @@ globalThis.__agyRunViewModel = {
   buildWorkspaceStatusCapsule,
   formatSignalDuration,
   buildTaskSignal,
+  normalizeLayoutMode,
+  resolveEffectiveLayout,
+  pickDefaultActiveTaskId,
 };
 })();

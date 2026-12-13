@@ -3,6 +3,24 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- **Antigravity-native dual-column split layout (`sidecars/runner/ui/`)**:
+  - Enabled side-by-side split layout by default when panel width `>= 540px` (wide left live log console ~66% + compact right task sidebar ~34%, separated by a draggable vertical divider), matching Antigravity Desktop's native panel proportions; automatically falls back to stacked layout on narrower panels.
+  - Added a top-right layout toggle button (`#layoutToggleBtn`) to switch between **Split** and **Stacked** layouts at any time, persisting layout preference, sidebar width, and drawer height in `localStorage`.
+  - Keeps the log console hidden when launching into an idle workspace with no running tasks so the task list occupies 100% width; clicking any idle task opens a centered log placeholder with command preview and an in-place **Start / Run again** button (hiding empty Copy/Clear actions).
+- **Container-query adaptive multi-column task grid (`sidecars/runner/ui/styles.css`, `app.js`)**:
+  - Automatically flows task cards into `1 / 2 / 3 / 4` columns based on the task list container width (`< 560px` / `560–959px` / `960–1319px` / `>= 1320px`) while pairing adjacent single-item sections on wide panels and upgrading FLIP reorder transitions to 2D `translate(dx, dy)`.
+- **Custom viewport-aware hover tooltips (`sidecars/runner/ui/`)**:
+  - Added a zero-dependency floating `#tooltip` layer covering 100% of UI buttons and controls with automatic viewport edge clamping, top/bottom flipping, fast adjacent-button warm handoff, immediate hide on click/scroll/popover, and `aria-disabled` tooltip support for non-runnable tasks.
+
+### Changed & Fixed
+
+- **Tactile card & icon polish**: Restructured `.task-card` into vertically centered `.card-main` + full-width aligned `.url-row`, introduced distinct `--ar-tile-*` / `--ar-chip-*` surface tokens for clear Light/Dark visual hierarchy, redrew the play icon as a smooth rounded path and the `AI` button sparkle as an optically centered 4-point star, moved group counts next to section titles (`Stacks (1)` / `组合栈 (1)`), and fixed long member-chip / URL ellipsis truncation.
+- **Narrow console-bar overlap fix**: Made `.drawer` a container-query root with strict `.console-title` overflow containment, higher shrink priority for `.console-meta` and `.member-select`, and staged narrow-width adaptations (`<= 430px` / `360px` / `300px`) so task names and right-side controls never overlap.
+
 ## [0.3.2] - 2026-12-14
 
 ### Fixed

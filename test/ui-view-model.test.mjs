@@ -33,6 +33,10 @@ const {
   getFilteredGroups,
   hasActiveConversationAgent,
   isPrioritizedActive,
+  normalizeLayoutMode,
+  pickDefaultActiveTaskId,
+  resolveEffectiveLayout,
+  SPLIT_MIN_WIDTH,
 } = loadBrowserUiHelpers();
 
 test('i18n 自动语言探测与标题格式遵循中英文规则', () => {
@@ -97,4 +101,35 @@ test('getFilteredGroups 将已启动项优先置顶、防重启闪烁并保持 r
   assert.equal(hasActiveConversationAgent({ conversationId: '', agent: { sendMessage: () => {} } }), false);
   assert.equal(hasActiveConversationAgent({ conversationId: 'conv-1', agent: { sendMessage: () => {} } }), true);
   assert.equal(compactCommandPreview('/usr/local/bin/node /ws/demo/scripts/dev.mjs', '.', '/ws/demo'), 'node scripts/dev.mjs');
+});
+
+test('双列布局默认启用、窄屏自动回退上下布局，且初始无运行中任务时不自动打开日志区', () => {
+  // 默认双列，非法或空值归约为 split，仅显式 stacked 为上下布局
+  assert.equal(normalizeLayoutMode(undefined), 'split');
+  assert.equal(normalizeLayoutMode(''), 'split');
+  assert.equal(normalizeLayoutMode('split'), 'split');
+  assert.equal(normalizeLayoutMode('stacked'), 'stacked');
+
+  // 视口宽度 >= SPLIT_MIN_WIDTH 生效双列，窄屏回退上下布局
+  assert.equal(resolveEffectiveLayout('split', SPLIT_MIN_WIDTH), 'split');
+  assert.equal(resolveEffectiveLayout('split', 720), 'split');
+  assert.equal(resolveEffectiveLayout('split', SPLIT_MIN_WIDTH - 1), 'stacked');
+  assert.equal(resolveEffectiveLayout('stacked', 900), 'stacked');
+
+  const idleSnapshot = {
+    items: [
+      { id: 'compound:all', label: '完整自检', kind: 'compound', run: { status: 'idle', logCount: 0, members: [{ id: 'task:test', label: '测试', status: 'idle' }] } },
+      { id: 'task:test', label: '测试', kind: 'task', run: { status: 'idle', logCount: 0 } },
+    ],
+  };
+  assert.equal(pickDefaultActiveTaskId(idleSnapshot), null);
+
+  const activeSnapshot = {
+    items: [
+      { id: 'compound:all', label: '完整自检', kind: 'compound', run: { status: 'running', logCount: 2, members: [{ id: 'task:test', label: '测试', status: 'running' }] } },
+      { id: 'task:test', label: '测试', kind: 'task', run: { status: 'running', logCount: 1 } },
+      { id: 'task:err', label: '构建', kind: 'task', run: { status: 'failed', logCount: 0 } },
+    ],
+  };
+  assert.equal(pickDefaultActiveTaskId(activeSnapshot), 'task:test');
 });

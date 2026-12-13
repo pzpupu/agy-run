@@ -30,7 +30,7 @@ English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [Fe
 
 | Plugin Surface | What `agy-run` Ships | Prompt / Context Cost |
 | :--- | :--- | :--- |
-| **UI Sidecar (`1`)** | Tactile side-panel launcher, live ANSI log drawer, URL detection, external process control | `0 tokens` when idle |
+| **UI Sidecar (`1`)** | Antigravity-native split/stacked workbench, adaptive multi-column card grid, live ANSI console, URL detection, external process control | `0 tokens` when idle |
 | **`SessionStart` Hook (`1`)** | Returns `{}` when no task is active/failed; injects 1 compact status + log path line only when needed | `0 tokens` on idle projects |
 | **MCP / Rules / Skills (`0`)** | None — the model inspects ANSI-stripped `0600` log files directly with built-in `read_file` | `0` persistent prompt tax |
 
@@ -121,8 +121,9 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 ## Features
 
 - **Full VS Code Config Support**: Parses `.vscode/tasks.json` and `.vscode/launch.json` with JSONC comments/trailing commas, variable expansion (`${workspaceFolder}`, `${env:...}`, `${input:...}`), platform overrides (`osx`/`linux`/`windows`), `dependsOn` deduplication, `problemMatcher.background` readiness detection, `compounds`, and launch runners (Go, Flutter/Dart, Node, Python, Chrome/Edge/Firefox URL openers).
-- **Active-First Sorting & Tactile UI**: Running/starting tasks smoothly float to a top **Running** group with FLIP transitions and restart anti-flicker protection. Auto-adapts to Light/Dark host themes (`--ar-*` CSS variable isolation) and `en` / `zh-CN` locales, with compact `agy-run(n)` / `快捷命令(n)` tab pill titles.
-- **38px Live Console Drawer**: ANSI color rendering, stderr-only filter, drag-to-resize & double-click expand, clickable workspace source file links (`file:line` → opens in Antigravity's `fileView`), and one-click log attachment or debug chat fork.
+- **Antigravity-Native Dual-Column Split & Adaptive Layout**: Defaults to a native side-by-side split layout on wide panels (wide left live log console + compact right task sidebar with a draggable divider) and stays full-width with no empty log pane when idle. Toggle between **Split** and **Stacked** layouts from the top-right switcher (persisted in `localStorage`, with automatic stacked fallback below `540px`). Wide task lists automatically adapt into a 2–4 column CSS container-query grid with paired single-item sections and smooth 2D FLIP reorder animations.
+- **Active-First Sorting, Tactile UI & Custom Tooltips**: Running/starting tasks smoothly float to a top **Running** group with anti-flicker restart protection. Features elevated keycap tiles, left-aligned section counts (`Stacks (1)`), viewport-aware custom hover tooltips across every button, `--ar-*` CSS variable isolation for Light/Dark host themes, `en` / `zh-CN` auto-localization, and compact `agy-run(n)` / `快捷命令(n)` tab pill titles.
+- **38px Live Console & In-Place Placeholder**: ANSI color rendering, stderr-only filter, drag-to-resize & double-click full-width/height expand, narrow-width non-overlapping console bar, centered empty-log placeholder with in-place **Start** button, clickable workspace source file links (`file:line` → opens in Antigravity's `fileView`), and one-click AI log attachment or debug chat fork.
 - **Detected Local URLs**: Automatically extracts `localhost` / `127.0.0.1` URLs from output or listening sockets, with one-click Open in Browser and Copy URL (with check feedback).
 - **Low-Intrusion Agent Awareness**:
   - Automatically syncs a compact live status capsule above the chat composer while tasks are active or failing (and removes it automatically when idle).

@@ -1,7 +1,6 @@
 {
   "name": "agy-run",
-  "version": "0.3.0",
-  "private": true,
+  "version": "0.3.1",
   "type": "module",
   "license": "MIT",
   "description": "Zero-dependency Antigravity side-panel task launcher for .vscode/tasks.json and .vscode/launch.json with low-intrusion SessionStart awareness.",
@@ -26,6 +25,26 @@
     "task-runner",
     "developer-tools"
   ],
+  "bin": {
+    "agy-run": "./scripts/install.mjs"
+  },
+  "files": [
+    "plugin.json",
+    "hooks.json",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "assets/",
+    "sidecars/",
+    "lib/",
+    "scripts/install.mjs",
+    "scripts/session-start.mjs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test",
     "validate": "agy plugin validate --strict .",

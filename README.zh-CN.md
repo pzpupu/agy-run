@@ -6,6 +6,7 @@
 
 **零依赖、低侵入的 Google Antigravity 侧边栏任务启动工作台（原生兼容 `.vscode/tasks.json` 与 `.vscode/launch.json`）**
 
+[![npm](https://img.shields.io/npm/v/agy-run?style=flat-square&logo=npm&logoColor=white&color=CB3837&labelColor=0F172A)](https://www.npmjs.com/package/agy-run)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#快速开始)
 [![零运行期依赖](https://img.shields.io/badge/runtime%20deps-0-38BDF8?style=flat-square&labelColor=0F172A)](#架构组成)
 [![支持平台](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#兼容性说明)
@@ -51,11 +52,18 @@ curl -fsSL https://raw.githubusercontent.com/pzpupu/agy-run/main/install.sh | sh
 irm https://raw.githubusercontent.com/pzpupu/agy-run/main/install.ps1 | iex
 ```
 
+**全平台通用（通过 npm / `npx`，无需 `git`）：**
+```bash
+npx -y agy-run install
+```
+
 > [!TIP]
 > **在 Antigravity Desktop / IDE 中启用：** 打开 **Customizations → Installed**，确认 **`agy-run`** 已开启，即可在右侧辅助面板打开面板（中文系统自动显示为 **快捷命令**）。
 >
 > **随时运行安装与运行态自检：**
 > ```bash
+> npx -y agy-run doctor
+> # 或纯离线运行：
 > node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor
 > ```
 
@@ -91,6 +99,8 @@ agy plugin enable agy-run
 #### 按项目安装（适合团队仓库共享）
 安装到 `<repo>/.agents/plugins/agy-run`：
 ```bash
+npx -y agy-run install --project /path/to/your-repo
+# 或在本地克隆目录中：
 node scripts/install.mjs install --project /path/to/your-repo
 ```
 
@@ -124,11 +134,11 @@ node scripts/install.mjs install --link
 
 | 操作 | 命令 |
 | :--- | :--- |
-| **健康自检** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` |
+| **健康自检** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` *（或 `npx -y agy-run doctor`）* |
 | **仅检查更新（只读）** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update --check` |
-| **手动更新（先隔离校验再替换）** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update` |
-| **查看安装与 Sidecar 状态** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs status` |
-| **安全卸载** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs uninstall` |
+| **手动更新至最新版** | `npx -y agy-run@latest install` *（或 `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update`）* |
+| **查看安装与 Sidecar 状态** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs status` *（或 `npx -y agy-run status`）* |
+| **安全卸载** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs uninstall` *（或 `npx -y agy-run uninstall`）* |
 
 > 在本地克隆仓库内，也可直接使用 `./install.sh <子命令>`（macOS/Linux）或 `.\install.ps1 <子命令>`（Windows）。
 

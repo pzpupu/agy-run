@@ -3,6 +3,20 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-13
+
+### Fixed
+
+- **Antigravity `SafeContentFrame` / `plugin:` Sidecar blank-screen fix (`lib/server.mjs`, `sidecars/runner/ui/`)**:
+  - Removed the conflicting HTTP `Content-Security-Policy` header (`script-src 'self'; base-uri 'self'`) that blocked Antigravity's host-injected `<base>` and inline bootstrap globals, keeping `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'" />` aligned with Antigravity's built-in sidecars.
+  - Switched frontend assets to zero-build classic root-relative scripts (`/styles.css`, `/i18n.js`, `/view-model.js`, `/app.js`) to eliminate ES-module CORS blocking inside `blob:` / `plugin:` frames, and added `window.__ANTIGRAVITY_SIDECAR_SEARCH__` bootstrap support.
+
+### Added
+
+- **npm / `npx` cross-platform distribution (`package.json`, `scripts/install.mjs`, `.github/workflows/release.yml`, `README*.md`)**:
+  - Exposed the `agy-run` CLI binary (`npx -y agy-run install`, `doctor`, `status`, `update`, `uninstall`) with strict `files` whitelisting and ephemeral `node_modules` `--link` protection.
+  - Added opt-in zero-token npm OIDC Trusted Publishing (`publish-npm` job gated by `vars.NPM_TRUSTED_PUBLISHING == 'true'`) and upgraded CI/Release workflows to `actions/checkout@v5` and `actions/setup-node@v5` (Node 24).
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

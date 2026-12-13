@@ -39,7 +39,7 @@ export const RUNTIME_ENTRIES = [
   'LICENSE',
   'README.md',
   'README.zh-CN.md',
-  'assets',
+  'assets/logo.svg',
   'sidecars',
   'lib',
   'scripts/session-start.mjs',
@@ -321,6 +321,17 @@ export function compareSemver(a, b) {
 }
 
 /**
+ * 判断源目录是否位于临时 npm/npx 包目录（node_modules）下，避免 `--link` 创建指向易失缓存的悬空软链。
+ *
+ * @param {string} dirPath
+ * @returns {boolean}
+ */
+export function isEphemeralPackageSource(dirPath) {
+  const normalized = resolve(dirPath).replace(/\\/g, '/');
+  return /(?:^|\/)node_modules\//.test(normalized);
+}
+
+/**
  * 校验源目录确为合法 agy-run 插件目录。
  *
  * @param {string} sourceDir
@@ -356,6 +367,14 @@ export function installPlugin({
   const srcAbs = safeCanonicalPath(sourceDir);
   const dstAbs = resolve(targetDir);
   const manifest = assertValidSourcePlugin(srcAbs);
+
+  // 禁止在 npx/node_modules 临时缓存目录中误用 --link（缓存被 npm 清理后会导致插件失效）
+  if (link && isEphemeralPackageSource(srcAbs) && !force) {
+    throw new Error(
+      `Refusing to symlink from ephemeral npm/npx package directory (${srcAbs}). ` +
+      'Run without --link to copy runtime files, or clone the Git repository for --link development mode.'
+    );
+  }
 
   const existingLstat = safeLstat(dstAbs);
 
@@ -781,6 +800,7 @@ function printHelp() {
   console.log(`agy-run plugin CLI
 
 Usage:
+  npx -y agy-run <command> [options]
   node scripts/install.mjs <command> [options]
 
 Commands:

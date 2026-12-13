@@ -6,6 +6,7 @@
 
 **Zero-dependency, low-intrusion Antigravity side-panel launcher for `.vscode/tasks.json` and `.vscode/launch.json`**
 
+[![npm](https://img.shields.io/npm/v/agy-run?style=flat-square&logo=npm&logoColor=white&color=CB3837&labelColor=0F172A)](https://www.npmjs.com/package/agy-run)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-22C55E?style=flat-square&logo=node.js&logoColor=white&labelColor=0F172A)](#quick-start)
 [![Runtime Deps 0](https://img.shields.io/badge/runtime%20deps-0-38BDF8?style=flat-square&labelColor=0F172A)](#architecture)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#compatibility)
@@ -51,11 +52,18 @@ curl -fsSL https://raw.githubusercontent.com/pzpupu/agy-run/main/install.sh | sh
 irm https://raw.githubusercontent.com/pzpupu/agy-run/main/install.ps1 | iex
 ```
 
+**Cross-Platform (npm / `npx`, no `git` required):**
+```bash
+npx -y agy-run install
+```
+
 > [!TIP]
 > **Enable in Antigravity Desktop / IDE:** Open **Customizations → Installed**, ensure **`agy-run`** is enabled, and open the **`agy-run`** tab in the right auxiliary pane.
 >
 > **Verify installation anytime:**
 > ```bash
+> npx -y agy-run doctor
+> # or locally without network:
 > node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor
 > ```
 
@@ -91,6 +99,8 @@ agy plugin enable agy-run
 #### Project-Scoped Install (Share in a Team Repo)
 Installs into `<repo>/.agents/plugins/agy-run`:
 ```bash
+npx -y agy-run install --project /path/to/your-repo
+# or from a local clone:
 node scripts/install.mjs install --project /path/to/your-repo
 ```
 
@@ -124,11 +134,11 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 
 | Action | Command |
 | :--- | :--- |
-| **Health diagnostics** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` |
+| **Health diagnostics** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs doctor` *(or `npx -y agy-run doctor`)* |
 | **Check for updates (read-only)** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update --check` |
-| **Update to latest (verified staging)** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update` |
-| **Check install & Sidecar status** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs status` |
-| **Clean uninstall** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs uninstall` |
+| **Update to latest** | `npx -y agy-run@latest install` *(or `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs update`)* |
+| **Check install & Sidecar status** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs status` *(or `npx -y agy-run status`)* |
+| **Clean uninstall** | `node ~/.gemini/config/plugins/agy-run/scripts/install.mjs uninstall` *(or `npx -y agy-run uninstall`)* |
 
 > In a local clone, `./install.sh <subcommand>` (macOS/Linux) and `.\install.ps1 <subcommand>` (Windows) forward all subcommands above.
 

@@ -48,7 +48,7 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             // 与 scripts/install.mjs RUNTIME_ENTRIES 严格对齐，使已安装插件目录可直接 sha256sum -c 校验
-            const entries = ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'README.zh-CN.md', 'assets', 'sidecars', 'lib', 'scripts/session-start.mjs', 'scripts/install.mjs'];
+            const entries = ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'README.zh-CN.md', 'assets/logo.svg', 'sidecars', 'lib', 'scripts/session-start.mjs', 'scripts/install.mjs'];
             const files = [];
             function walk(p) {
               const st = fs.statSync(p);
@@ -75,3 +75,28 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" SHA256SUMS.txt \
             --title "${GITHUB_REF_NAME}" \
             --generate-notes
+
+  publish-npm:
+    name: Publish to npm (Trusted Publishing OIDC)
+    needs: release
+    if: ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify npm tarball contents
+        run: npm pack --dry-run
+
+      - name: Publish with OIDC provenance
+        run: npm publish --provenance --access public

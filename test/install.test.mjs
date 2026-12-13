@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   getStatus,
   installPlugin,
+  isEphemeralPackageSource,
   parseArgs,
   REPO_ROOT,
   resolveTargetDir,
   runDoctor,
+  RUNTIME_ENTRIES,
   uninstallPlugin,
 } from '../scripts/install.mjs';
 
@@ -71,6 +73,8 @@ test('installPlugin、runDoctor 与 uninstallPlugin 具备自毁防护、软链�
     assert.equal(existsSync(join(copyTarget, 'README.md')), true);
     assert.equal(existsSync(join(copyTarget, 'README.zh-CN.md')), true);
     assert.equal(existsSync(join(copyTarget, 'sidecars/runner/ui/app.js')), true);
+    assert.equal(existsSync(join(copyTarget, 'assets/logo.svg')), true);
+    assert.equal(existsSync(join(copyTarget, 'assets/preview-light.png')), false);
     assert.equal(existsSync(join(copyTarget, 'scripts/install.mjs')), true);
     assert.equal(existsSync(join(copyTarget, 'test')), false);
     assert.equal(existsSync(join(copyTarget, '.git')), false);
@@ -118,6 +122,38 @@ test('installPlugin、runDoctor 与 uninstallPlugin 具备自毁防护、软链�
     const rmCopy = uninstallPlugin({ targetDir: copyTarget });
     assert.equal(rmCopy.removed, true);
     assert.equal(existsSync(copyTarget), false);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('npm 分发配置完备且拒绝从 npx/node_modules 临时目录创建 --link 软链', () => {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.private, undefined);
+  assert.equal(pkg.bin?.['agy-run'], './scripts/install.mjs');
+  assert.equal(pkg.publishConfig?.access, 'public');
+  assert.ok(Array.isArray(pkg.files));
+  for (const entry of RUNTIME_ENTRIES) {
+    const top = entry.split('/')[0];
+    const covered = pkg.files.some((f) => f === entry || f === `${top}/` || f === top);
+    assert.equal(covered, true, `package.json files missing runtime entry: ${entry}`);
+  }
+
+  const tmpDir = mkdtempSync(join(tmpdir(), 'agy-run-npx-'));
+  const fakeNpxPkg = join(tmpDir, 'node_modules', 'agy-run');
+  const linkDest = join(tmpDir, 'linked-dest');
+  try {
+    installPlugin({ sourceDir: REPO_ROOT, targetDir: fakeNpxPkg, validate: false });
+    assert.equal(isEphemeralPackageSource(fakeNpxPkg), true);
+    assert.throws(
+      () => installPlugin({ sourceDir: fakeNpxPkg, targetDir: linkDest, link: true, validate: false }),
+      /ephemeral/
+    );
+
+    // 复制安装模式在 npx 临时目录中应正常工作
+    const okCopy = installPlugin({ sourceDir: fakeNpxPkg, targetDir: linkDest, link: false, validate: false });
+    assert.equal(okCopy.mode, 'copy');
+    assert.equal(existsSync(join(linkDest, 'plugin.json')), true);
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -22,7 +22,9 @@ const {
   getConfigEntries,
   getEffectiveStatus,
   getFilteredGroups,
+  getItemSourceKey,
   getPrimaryConfigPath,
+  getSourceMeta,
   hasActiveConversationAgent,
   isActive,
   normalizeFilterMode,
@@ -519,41 +521,208 @@ function iconFilterModeSource() {
     { tag: 'polyline', attrs: { points: '3 16.5 12 21 21 16.5', 'stroke-width': '1.9' } },
   ], 15.5);
 }
-function iconConfigFile(kind) {
-  if (kind === 'launch') {
-    return createSvg([
-      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9', 'stroke-width': '1.9' } },
-      { tag: 'polygon', attrs: { points: '10 8.5 16 12 10 15.5 10 8.5', fill: 'currentColor', stroke: 'none' } },
-    ], 14);
-  }
-  if (kind === 'package') {
-    return createSvg([
-      { tag: 'path', attrs: { d: 'M16.5 9.4l-9-5.19', 'stroke-width': '1.9' } },
-      { tag: 'path', attrs: { d: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z', 'stroke-width': '1.9' } },
-      { tag: 'polyline', attrs: { points: '3.27 6.96 12 12.01 20.73 6.96', 'stroke-width': '1.9' } },
-      { tag: 'line', attrs: { x1: '12', y1: '22.08', x2: '12', y2: '12', 'stroke-width': '1.9' } },
-    ], 14);
-  }
-  if (kind === 'idea') {
-    return createSvg([
-      { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '3', 'stroke-width': '1.9' } },
-      { tag: 'polygon', attrs: { points: '10 8 16 12 10 16 10 8', fill: 'currentColor', stroke: 'none' } },
-    ], 14);
-  }
+/**
+ * 为任务卡片右侧来源标识返回统一的 24x24 官方风格多色矢量 LOGO。
+ * 全量使用纯多色路径绘制（不依赖外部资源与 `<defs>` 渐变 ID，避免同页多卡片 DOM 复用冲突）。
+ *
+ * @param {string} kind 配置来源标识（tasks / launch / idea / package / makefile / ... / unmanaged）
+ * @param {number} [size=18] 渲染尺寸（px）
+ * @returns {SVGSVGElement}
+ */
+function iconConfigBrand(kind, size = 18) {
+  const brandSvg = (shapes) => {
+    const svg = createSvg(shapes, size);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'none');
+    return svg;
+  };
+
+  // VS Code tasks.json：官方 VS Code 蓝色丝带 LOGO
   if (kind === 'tasks') {
-    return createSvg([
-      { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'stroke-width': '1.9' } },
-      { tag: 'polyline', attrs: { points: '14 2 14 8 20 8', 'stroke-width': '1.9' } },
-      { tag: 'line', attrs: { x1: '16', y1: '13', x2: '8', y2: '13', 'stroke-width': '1.9' } },
-      { tag: 'line', attrs: { x1: '16', y1: '17', x2: '8', y2: '17', 'stroke-width': '1.9' } },
-    ], 14);
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M17.5 2.2l4 1.9v15.8l-4 1.9V2.2z', fill: '#1F9CF0' } },
+      { tag: 'path', attrs: { d: 'M2.5 7.9l2.3-1.7 12.7 10.7v4.9L2.5 7.9z', fill: '#0065A9' } },
+      { tag: 'path', attrs: { d: 'M2.5 16.1l15-13.9v4.9L4.8 17.8l-2.3-1.7z', fill: '#007ACC' } },
+    ]);
+  }
+  // VS Code launch.json：官方 VS Code 蓝色丝带 + 绿色启动角标
+  if (kind === 'launch') {
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M17.2 2.2l3.8 1.8v14.8l-3.8 1.8V2.2z', fill: '#1F9CF0' } },
+      { tag: 'path', attrs: { d: 'M2.5 7.8l2.2-1.6 12.5 10.2v4.6L2.5 7.8z', fill: '#0065A9' } },
+      { tag: 'path', attrs: { d: 'M2.5 15.6l14.7-13.4v4.7L4.7 17.2l-2.2-1.6z', fill: '#007ACC' } },
+      { tag: 'circle', attrs: { cx: '18.2', cy: '18.2', r: '4.6', fill: '#16A34A' } },
+      { tag: 'polygon', attrs: { points: '16.8 16 20.6 18.2 16.8 20.4', fill: '#FFFFFF' } },
+    ]);
+  }
+  // JetBrains：官方多彩棱镜外框 + 黑色内方 + 白色下划线与 JB 标识
+  if (kind === 'idea') {
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M5.6 2H12v10H2V5.6A3.6 3.6 0 0 1 5.6 2z', fill: '#087CFA' } },
+      { tag: 'path', attrs: { d: 'M12 2h6.4A3.6 3.6 0 0 1 22 5.6V12H12V2z', fill: '#FE315D' } },
+      { tag: 'path', attrs: { d: 'M2 12h10v10H5.6A3.6 3.6 0 0 1 2 18.4V12z', fill: '#F97A12' } },
+      { tag: 'path', attrs: { d: 'M12 12h10v6.4a3.6 3.6 0 0 1-3.6 3.6H12V12z', fill: '#FDB60D' } },
+      { tag: 'rect', attrs: { x: '5.2', y: '5.2', width: '13.6', height: '13.6', rx: '1.5', fill: '#000000' } },
+      { tag: 'rect', attrs: { x: '7.4', y: '15.2', width: '6.2', height: '1.7', rx: '0.4', fill: '#FFFFFF' } },
+      { tag: 'path', attrs: { d: 'M7.5 11.4c.5.4 1.1.6 1.7.6 1 0 1.6-.6 1.6-1.7V7.6h-1.4v2.6c0 .4-.2.6-.5.6-.3 0-.6-.2-.8-.4l-.6 1z', fill: '#FFFFFF' } },
+      { tag: 'path', attrs: { d: 'M12.2 7.6h2.2c1 0 1.6.5 1.6 1.2 0 .5-.3.8-.7 1 .6.2.9.6.9 1.1 0 .8-.7 1.3-1.8 1.3h-2.2V7.6zm1.3 1.7h.8c.3 0 .5-.1.5-.4s-.2-.4-.5-.4h-.8v.8zm0 1.9h.9c.4 0 .6-.1.6-.4s-.2-.4-.6-.4h-.9v.8z', fill: '#FFFFFF' } },
+    ]);
+  }
+  // Node / package.json：官方 Node.js 绿色六边形 LOGO
+  if (kind === 'package') {
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M12 1.8L20.8 6.9v10.2L12 22.2 3.2 17.1V6.9L12 1.8z', fill: '#539E43' } },
+      { tag: 'path', attrs: { d: 'M12 1.8L20.8 6.9v10.2L12 22.2V1.8z', fill: '#41873F' } },
+      { tag: 'path', attrs: { d: 'M12 5.8l5.4 3.1v6.2L12 18.2l-5.4-3.1V8.9L12 5.8z', fill: 'none', stroke: '#FFFFFF', 'stroke-width': '1.6', 'stroke-linejoin': 'round' } },
+      { tag: 'path', attrs: { d: 'M12 9.4v5.2m0-5.2l3 1.7', fill: 'none', stroke: '#FFFFFF', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } },
+    ]);
+  }
+  // Python / pyproject.toml：官方蓝黄双蛇 LOGO
+  if (kind === 'pyproject') {
+    return brandSvg([
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M11.9 2.2c-4.8 0-4.5 2.1-4.5 2.1v2.2h4.6v.7H5.5S2.3 6.8 2.3 11.7s2.8 4.7 2.8 4.7h1.7v-2.3s-.1-2.8 2.8-2.8h4.7s2.7 0 2.7-2.6V4.9s.4-2.7-5.1-2.7zM9.4 3.9a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8z',
+          fill: '#3776AB',
+          'fill-rule': 'evenodd',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12.1 21.8c4.8 0 4.5-2.1 4.5-2.1v-2.2H12v-.7h6.5s3.2.4 3.2-4.5-2.8-4.7-2.8-4.7h-1.7v2.3s.1 2.8-2.8 2.8H9.7S7 12.7 7 15.3v3.8s-.4 2.7 5.1 2.7zm2.5-1.7a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z',
+          fill: '#FFD43B',
+          'fill-rule': 'evenodd',
+        },
+      },
+    ]);
+  }
+  // Rust / Cargo.toml：官方橙红齿轮 + 粗体 R
+  if (kind === 'cargo') {
+    return brandSvg([
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M12 1.8l1.6 2 2.4-.9.7 2.4 2.6.1-.3 2.5 2.3 1.2-1.3 2.2 1.7 1.9-2 1.6.9 2.4-2.4.7-.1 2.6-2.5-.3-1.2 2.3-2.2-1.3-1.9 1.7-1.6-2-2.4.9-.7-2.4-2.6-.1.3-2.5L2 15.6l1.3-2.2-1.7-1.9 2-1.6-.9-2.4 2.4-.7.1-2.6 2.5.3L9 2.2l2.2 1.3L12 1.8z',
+          fill: '#DEA584',
+        },
+      },
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '7.8', fill: '#E43717' } },
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '5.9', fill: '#FFFFFF' } },
+      { tag: 'path', attrs: { d: 'M8.7 15.4V8.8h3.7c1.4 0 2.3.7 2.3 1.9 0 .9-.5 1.5-1.3 1.8l1.6 2.9h-1.8l-1.4-2.6h-1.4v2.6H8.7zm1.7-3.9h1.8c.5 0 .8-.3.8-.7s-.3-.7-.8-.7h-1.8v1.4z', fill: '#1F2937' } },
+    ]);
+  }
+  // Go / go.mod：官方青蓝 Go 速度字标 LOGO
+  if (kind === 'go') {
+    return brandSvg([
+      { tag: 'rect', attrs: { x: '1.8', y: '8.4', width: '4.1', height: '1.5', rx: '0.75', fill: '#00ADD8' } },
+      { tag: 'rect', attrs: { x: '2.7', y: '11.2', width: '3.2', height: '1.5', rx: '0.75', fill: '#00ADD8' } },
+      { tag: 'rect', attrs: { x: '1.8', y: '14', width: '3.7', height: '1.5', rx: '0.75', fill: '#00ADD8' } },
+      { tag: 'path', attrs: { d: 'M14.3 9.2A4.3 4.3 0 0 0 11 7.6a4.5 4.5 0 1 0 3.7 7v-3.1h-3.6v1.8h1.7v.6a2.5 2.5 0 1 1-1.8-4.3c.7 0 1.4.3 1.8.8l1.5-1.2z', fill: '#00ADD8' } },
+      { tag: 'path', attrs: { d: 'M19.1 7.6a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2.1a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8z', fill: '#00ADD8', 'fill-rule': 'evenodd' } },
+    ]);
+  }
+  // Docker Compose：官方 Docker 蓝鲸鱼与集装箱 LOGO
+  if (kind === 'compose') {
+    return brandSvg([
+      { tag: 'rect', attrs: { x: '10.6', y: '4.4', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '7.4', y: '7.2', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '10.6', y: '7.2', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '4.2', y: '10', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '7.4', y: '10', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '10.6', y: '10', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'rect', attrs: { x: '13.8', y: '10', width: '2.6', height: '2.3', rx: '0.35', fill: '#2496ED' } },
+      { tag: 'path', attrs: { d: 'M2.2 13.4h15.5c.7-.6 1.3-1.4 1.5-2.4 1.3.4 2.2 1.2 2.4 2.4.7-.1 1.4 0 1.9.3-.5 1.3-1.6 2-3.1 2.1-1.3 2.8-4.3 4.6-8.6 4.6-5.5 0-9.6-2.5-9.6-7z', fill: '#2496ED' } },
+      { tag: 'circle', attrs: { cx: '6.6', cy: '16.2', r: '0.8', fill: '#FFFFFF' } },
+    ]);
+  }
+  // Flutter / pubspec.yaml：官方三色蓝折翼 LOGO
+  if (kind === 'pubspec') {
+    return brandSvg([
+      { tag: 'polygon', attrs: { points: '14.3 2.2 4.5 12 7.5 15 20.3 2.2', fill: '#54C5F8' } },
+      { tag: 'polygon', attrs: { points: '14.3 11.2 9 16.5 12 19.5 20.3 11.2', fill: '#54C5F8' } },
+      { tag: 'polygon', attrs: { points: '9 16.5 12 13.5 15 16.5 12 19.5', fill: '#29B6F6' } },
+      { tag: 'polygon', attrs: { points: '12 19.5 14.3 21.8 20.3 21.8 15 16.5', fill: '#01579B' } },
+    ]);
+  }
+  // Apache Maven / pom.xml：官方 Apache 红橙紫羽毛 LOGO
+  if (kind === 'maven') {
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M19.8 3.2c-2.6-.3-5.6 1.3-8.1 3.8l3.5 3.5c2.7-2.4 5.2-5 4.6-7.3z', fill: '#C71A36' } },
+      { tag: 'path', attrs: { d: 'M11.7 7c-2.5 2.5-4.8 5.6-5.8 8.3l3.3 3.3c2.4-1.3 5-3.4 7-5.8l-1-2.3-3.5-3.5z', fill: '#E8590C' } },
+      { tag: 'path', attrs: { d: 'M5.9 15.3c-.6 1.5-.9 2.9-.9 3.9h3.9c.1 0 .2-.3.3-.6l-3.3-3.3z', fill: '#F59E0B' } },
+      { tag: 'path', attrs: { d: 'M17.2 6.8L3.8 20.2', fill: 'none', stroke: '#FFFFFF', 'stroke-width': '1.35', 'stroke-linecap': 'round' } },
+      { tag: 'path', attrs: { d: 'M4 20l2.2-2.2', fill: 'none', stroke: '#B91C1C', 'stroke-width': '1.6', 'stroke-linecap': 'round' } },
+    ]);
+  }
+  // Gradle：官方深青/青蓝大象剪影 LOGO
+  if (kind === 'gradle') {
+    return brandSvg([
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M19.4 7.4c-1.1-.8-2.6-.6-3.7.2-.9-.7-2.2-1.1-3.8-1.1-3.5 0-6.7 2.2-8.2 5.4l1.9.9c1.1-2.3 3.5-3.9 6.3-3.9 2.1 0 3.7.9 4.4 2.1-.6.6-1.5 1-2.5 1-1.8 0-3-1-4.8-1-1.9 0-3.7 1.1-4.6 2.8-.6 1.2-.8 2.7-.4 4.1h2.7v-2h1.6v2h2.8v-2.4h2.2v2.4h2.7v-3.5c2.2-.2 3.9-1.5 4.4-3.3.3-1.1 1-1.6 1.7-1.6.5 0 .8.3.9.8l1.6-.5c-.3-1.5-1.4-2.5-2.9-2.5-.8 0-1.5.3-2.1.8l-.6-.7z',
+          fill: '#02303A',
+        },
+      },
+      { tag: 'path', attrs: { d: 'M18.9 7.8c-1-.7-2.4-.5-3.4.2-.8-.6-2-1-3.5-1-3.2 0-6.1 2-7.5 4.9l1.7.8c1-2.1 3.1-3.5 5.8-3.5 2 0 3.5.8 4.2 1.9 1.6-.4 2.6-1.4 2.7-3.3z', fill: '#1BA8CB' } },
+      { tag: 'circle', attrs: { cx: '16.5', cy: '10.6', r: '0.85', fill: '#FFFFFF' } },
+    ]);
+  }
+  // Deno：官方圆章恐龙 LOGO（深色圆徽 + 白色小恐龙 + 标志青绿外环）
+  if (kind === 'deno') {
+    return brandSvg([
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9.8', fill: '#111827', stroke: '#10B981', 'stroke-width': '1.3' } },
+      { tag: 'path', attrs: { d: 'M8.2 21.1c0-3.5 1-5.8 3.2-6.4h4.6c1.4 0 2.5-1 2.5-2.4 0-2.1-2-4-5-4-3.4 0-6 2.5-6.2 6.2 0 2.4.4 4.6.9 6.6z', fill: '#FFFFFF' } },
+      { tag: 'circle', attrs: { cx: '14.7', cy: '11.3', r: '0.95', fill: '#111827' } },
+      { tag: 'path', attrs: { d: 'M15.6 13.7h2.4', fill: 'none', stroke: '#111827', 'stroke-width': '1', 'stroke-linecap': 'round' } },
+    ]);
+  }
+  // PHP / composer.json：官方紫蓝椭圆 PHP 徽标
+  if (kind === 'composer') {
+    return brandSvg([
+      { tag: 'ellipse', attrs: { cx: '12', cy: '12', rx: '10.4', ry: '6.4', fill: '#777BB4' } },
+      { tag: 'ellipse', attrs: { cx: '12', cy: '12', rx: '9.3', ry: '5.3', fill: 'none', stroke: '#E2E8F0', 'stroke-width': '0.9', opacity: '0.65' } },
+      { tag: 'path', attrs: { d: 'M5.2 14.4l.9-4.8h2.1c1 0 1.5.5 1.3 1.5-.2 1.1-.9 1.6-1.9 1.6h-.9l-.3 1.7H5.2zm1.7-2.7h.6c.4 0 .7-.2.7-.6.1-.4-.1-.6-.5-.6h-.6l-.2 1.2zM10.1 14.4l1.2-6.1h1.2l-.3 1.6h.9c1 0 1.4.5 1.2 1.5l-.6 3h-1.2l.5-2.7c.1-.4 0-.6-.4-.6h-.7l-.6 3.3h-1.2zM14.7 14.4l.9-4.8h2.1c1 0 1.5.5 1.3 1.5-.2 1.1-.9 1.6-1.9 1.6h-.9l-.3 1.7h-1.2zm1.7-2.7h.6c.4 0 .7-.2.7-.6.1-.4-.1-.6-.5-.6h-.6l-.2 1.2z', fill: '#FFFFFF' } },
+    ]);
+  }
+  // Makefile：经典构建橙红扳手徽标
+  if (kind === 'makefile') {
+    return brandSvg([
+      { tag: 'rect', attrs: { x: '2.5', y: '2.5', width: '19', height: '19', rx: '4.5', fill: '#E34F26' } },
+      { tag: 'path', attrs: { d: 'M14.6 7.4a.8.8 0 0 0 0 1.1l.9.9a.8.8 0 0 0 1.1 0l1.9-1.9a4 4 0 0 1-5.4 5.4l-4.5 4.5a1.5 1.5 0 0 1-2.1-2.1L11 10.8a4 4 0 0 1 5.4-5.4l-1.8 2z', fill: '#FFFFFF' } },
+    ]);
+  }
+  // justfile：经典琥珀金闪电命令徽标
+  if (kind === 'justfile') {
+    return brandSvg([
+      { tag: 'rect', attrs: { x: '2.5', y: '2.5', width: '19', height: '19', rx: '4.5', fill: '#F59E0B' } },
+      { tag: 'polygon', attrs: { points: '13.2 5.4 7.2 13 11.8 13 10.8 18.6 16.8 11 12.2 11', fill: '#FFFFFF' } },
+    ]);
+  }
+  // Taskfile (go-task)：官方青绿菱形任务 LOGO
+  if (kind === 'taskfile') {
+    return brandSvg([
+      { tag: 'path', attrs: { d: 'M12 2l8.5 5v10L12 22 3.5 17V7L12 2z', fill: '#14B8A6' } },
+      { tag: 'path', attrs: { d: 'M12 2l8.5 5v10L12 22V2z', fill: '#0D9488' } },
+      { tag: 'path', attrs: { d: 'M7.5 9.2h9v2.1h-3.4v6.2h-2.2v-6.2H7.5V9.2z', fill: '#FFFFFF' } },
+    ]);
+  }
+  // 外部未纳管进程：深灰终端窗 + 亮绿提示符
+  if (kind === 'unmanaged') {
+    return brandSvg([
+      { tag: 'rect', attrs: { x: '2.5', y: '3.5', width: '19', height: '17', rx: '3.5', fill: '#334155' } },
+      { tag: 'polyline', attrs: { points: '6.8 15.2 10.8 12 6.8 8.8', fill: 'none', stroke: '#4ADE80', 'stroke-width': '2.1', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } },
+      { tag: 'line', attrs: { x1: '12.6', y1: '15.2', x2: '17.2', y2: '15.2', stroke: '#E2E8F0', 'stroke-width': '2', 'stroke-linecap': 'round' } },
+    ]);
   }
   return createSvg([
     { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'stroke-width': '1.9' } },
     { tag: 'polyline', attrs: { points: '14 2 14 8 20 8', 'stroke-width': '1.9' } },
     { tag: 'polyline', attrs: { points: '9 14 11 16 9 18', 'stroke-width': '1.9' } },
     { tag: 'line', attrs: { x1: '13', y1: '18', x2: '16', y2: '18', 'stroke-width': '1.9' } },
-  ], 14);
+  ], size);
 }
 
 /**
@@ -846,7 +1015,6 @@ function renderHeader() {
       setTooltip(btn, t('titleOpenFile', { file: entry.file }));
       const left = document.createElement('span');
       left.className = 'popover-item-left';
-      left.appendChild(iconConfigFile(entry.kind));
       const lbl = document.createElement('span');
       lbl.textContent = entry.label;
       left.appendChild(lbl);
@@ -1151,6 +1319,16 @@ function buildTaskCard(item) {
     }
 
     main.appendChild(actions);
+  } else {
+    const sourceKey = getItemSourceKey(item);
+    const sourceMeta = getSourceMeta(sourceKey, [item], t);
+    const brandBadge = document.createElement('span');
+    brandBadge.className = 'card-brand-icon';
+    setTooltip(brandBadge, sourceMeta.groupTitle);
+    const svg = iconConfigBrand(sourceKey, 18);
+    svg.setAttribute('aria-hidden', 'true');
+    brandBadge.appendChild(svg);
+    main.appendChild(brandBadge);
   }
 
   card.appendChild(main);

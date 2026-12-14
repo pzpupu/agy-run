@@ -51,7 +51,7 @@ Most runner plugins bloat your agent's context window with MCP tool schemas, glo
 | **Runtime Dependencies / Build** | **`0`** | Pure Node.js `>= 20` built-ins & vanilla browser JS — no `npm install`, no bundler |
 | **Idle Context Cost** | **`0 tokens`** | Hook returns `{}` on idle workspaces; composer status capsule auto-removes when all tasks stop |
 | **Background Network Calls** | **`0`** | 100% local loopback (`127.0.0.1`), zero telemetry, pure static manifest parsing |
-| **Active Surface** | **`1` Sidecar + `1` Hook** | One local UI workbench + one `<50ms` fail-open `SessionStart` hook |
+| **Active Surface** | **`1` Sidecar + `1` Hook Script** | One local UI workbench + one `<50ms` fail-open hook script (`SessionStart` + turn-start `PreInvocation`) |
 | **Repo Intrusion** | **None** | Works zero-config without touching your repository; never executes project CLIs during discovery |
 
 ---
@@ -65,7 +65,7 @@ flowchart LR
   User["Side Panel / External Terminal"] --> Mgr["agy-run ProcessManager"]
   Mgr -->|"ANSI-stripped 0600 file"| Logs["Local Plain-Text Logs"]
   Mgr -->|"Active / failed only"| Capsule["Chat Composer Status Capsule"]
-  Mgr -->|"Active / failed (<50ms)"| Hook["SessionStart Hook"]
+  Mgr -->|"Active / failed (<50ms)"| Hook["SessionStart + PreInvocation Hook"]
   Capsule --> Agent["Antigravity Agent"]
   Hook --> Agent
   Logs -->|"Native read_file"| Agent
@@ -76,8 +76,8 @@ flowchart LR
 
 1. **Live Composer Status Capsule (Active-Only)**
    Whenever any task or external workspace server is running or failing, `agy-run` automatically syncs a compact status capsule above Antigravity's chat composer (showing service names, detected ports, and log paths). Once all services stop, the capsule removes itself automatically.
-2. **On-Demand `SessionStart` Context (`<50ms`, Zero Noise)**
-   At the start of a new conversation, the hook queries the local Sidecar. Idle workspaces receive `{}` (`0 tokens`). Active or failed workspaces receive a single compact line—preventing the Agent from re-launching already-running ports:
+2. **On-Demand `SessionStart` & Turn-Start `PreInvocation` Context (`<50ms`, Zero Noise)**
+   At conversation start (`SessionStart`) and at the start of each turn (`PreInvocation`, strictly gated to `invocationNum === 0`), the hook queries the local Sidecar. Idle workspaces and unchanged turns receive `{}` (`0 tokens`, deduplicated per conversation via a SHA-256 fingerprint). When active or failed tasks exist and state changes mid-session (even with the side panel closed), it injects a single compact line—preventing the Agent from re-launching already-running ports:
    ```text
    [agy-run] Workspace demo-app | Running: api (ready, http://127.0.0.1:8080, log: .../api-a1b2c3.log) | Failed: test (exit 1, log: .../test-d4e5f6.log) | Inspect plain-text logs above with read_file; do not re-launch already-running services.
    ```
@@ -223,7 +223,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | **Plugin Manifest** | [`plugin.json`](plugin.json) | Antigravity plugin metadata passing `agy plugin validate --strict` |
 | **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build vanilla UI |
 | **Core Engine** | [`lib/`](lib/) | JSONC & TOML parsers, multi-ecosystem discovery, VS Code & JetBrains compilers, PGID process manager, external process discovery |
-| **Session Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` status injection (`{}` when idle) |
+| **Lifecycle Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` + turn-start `PreInvocation` (`invocationNum === 0`) incremental status injection (`{}` when idle or unchanged) |
 | **Lifecycle CLI** | [`scripts/install.mjs`](scripts/install.mjs) | Cross-platform install, symlink dev mode, update, `doctor`, safe uninstall |
 
 `agy-run` runs 100% locally with constant-time `X-Sidecar-Token` verification, zero-`innerHTML` UI rendering, `0600` runtime/log files, workspace symlink escape checks, safe non-shell `argv` dispatch for structured IDE configs, and multi-factor verification (`lstart` + `cwd` + command + ancestor protection) before terminating external processes. See [SECURITY.md](SECURITY.md) for details.

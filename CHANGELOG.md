@@ -3,6 +3,16 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-14
+
+### Added
+
+- **Turn-start `PreInvocation` incremental awareness hook (`hooks.json`, `scripts/session-start.mjs`)**:
+  - Added a flat `PreInvocation` handler alongside `SessionStart` in `hooks.json` (reusing the single hook script with zero new runtime files or dependencies) so the Agent detects services started or commands failing mid-session even when the side panel is hidden or collapsed, while preserving the composer status capsule dual-channel fallback.
+  - Strictly gated `PreInvocation` to turn starts (`invocationNum === 0`, compatible with proto3 omitted zero values) so mid-turn tool continuation calls return `{}` immediately with zero disk or HTTP I/O.
+  - Added per-conversation SHA-256 fingerprint deduplication stored atomically (`0600`) at `artifactDirectoryPath/scratch/.agy-run-hook-state.json` (digests only): prevents duplicate injection right after `SessionStart`, returns `{}` (`0 tokens`) when idle or unchanged, creates no file on idle workspaces, and auto-removes the state file once tasks return to idle.
+  - Added unit and end-to-end linkage tests (`test/linkage.test.mjs`) covering `isTurnStartInvocation`, mid-session start/failure delta sync, cross-conversation isolation, idle cleanup, and direct `hooks.json` shell execution, and updated bilingual docs (`README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `SECURITY.md`).
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

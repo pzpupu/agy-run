@@ -1,7 +1,7 @@
 {
   "name": "agy-run",
   "displayName": "agy-run",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Zero-dependency Antigravity side-panel task launcher with zero-config auto-discovery for package.json, Makefile, pyproject.toml, Cargo.toml, go.mod, Maven/Gradle, JetBrains, and VS Code configs.",
   "logo": "assets/logo.svg",
   "author": {

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ProcessManager } from '../lib/process-manager.mjs';
 import { clearRuntimeInfo, readRuntimeInfo, resolveLogDir, resolveRuntimeFilePath, writeRuntimeInfo } from '../lib/runtime-bridge.mjs';
 import { startSidecarServer } from '../lib/server.mjs';
-import { buildSessionStartOutput } from '../scripts/session-start.mjs';
+import { buildSessionStartOutput, isTurnStartInvocation } from '../scripts/session-start.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
@@ -180,6 +180,172 @@ test('Sidecar 日志镜像、SessionStart 按需注入与源码文件安全解�
       assert.equal(symBody.found, false);
       assert.equal(symBody.path, null);
     }
+
+    await manager.stopItem(wsDir, 'task:api');
+  } finally {
+    clearRuntimeInfo(process.pid, env);
+    await srv.close();
+    await manager.shutdown();
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('isTurnStartInvocation 仅放行 invocationNum === 0 及 proto3 零值省略', () => {
+  assert.equal(isTurnStartInvocation({ invocationNum: 0 }), true);
+  assert.equal(isTurnStartInvocation({}), true);
+  assert.equal(isTurnStartInvocation({ invocationNum: undefined }), true);
+  assert.equal(isTurnStartInvocation({ invocationNum: null }), true);
+  assert.equal(isTurnStartInvocation({ invocationNum: 1 }), false);
+  assert.equal(isTurnStartInvocation({ invocationNum: 5 }), false);
+  assert.equal(isTurnStartInvocation({ invocationNum: -1 }), false);
+  assert.equal(isTurnStartInvocation({ invocationNum: 1.5 }), false);
+  assert.equal(isTurnStartInvocation({ invocationNum: '0' }), false);
+});
+
+test('PreInvocation 每轮开场增量同步：仅活跃/失败且状态变更时注入，空闲与续调零负担', async () => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'agy-run-preinv-'));
+  const wsDir = join(tmpDir, 'demo-app');
+  const artDir = join(tmpDir, 'artifacts');
+  const stateFile = join(artDir, 'scratch', '.agy-run-hook-state.json');
+  const runtimeFile = join(tmpDir, 'runtime.json');
+  mkdirSync(join(wsDir, '.vscode'), { recursive: true });
+  mkdirSync(artDir, { recursive: true });
+  const checkScript = join(wsDir, 'check.mjs');
+  writeFileSync(checkScript, "console.error('build failed'); process.exit(1);\n");
+  writeFileSync(
+    join(wsDir, '.vscode/tasks.json'),
+    JSON.stringify({
+      version: '2.0.0',
+      tasks: [
+        {
+          label: 'api',
+          type: 'shell',
+          isBackground: true,
+          command: `"${process.execPath}" -e "console.log('BOOT_OK http://127.0.0.1:19191/'); setInterval(()=>{}, 1000);"`,
+          problemMatcher: { background: { endsPattern: 'BOOT_OK' } },
+        },
+        {
+          label: 'broken',
+          type: 'shell',
+          command: `"${process.execPath}" "${checkScript}"`,
+        },
+      ],
+    })
+  );
+
+  const token = 'preinv-secret-token';
+  const env = { ...process.env, AGY_RUN_RUNTIME_FILE: runtimeFile, PLUGIN_ROOT: repoRoot };
+  const manager = new ProcessManager({ baseEnv: process.env, logDir: resolveLogDir(env) });
+  const srv = await startSidecarServer({ manager, uiHtmlPath, port: 0, token });
+  writeRuntimeInfo({ port: srv.port, token, pid: process.pid }, env);
+
+  const baseInput = {
+    conversationId: 'conv-1',
+    artifactDirectoryPath: artDir,
+    workspacePaths: [wsDir],
+  };
+
+  try {
+    // 1. 会话开场与第 1 轮开场均空闲：返回 {} 且不在 scratch 目录产生任何状态文件
+    const startIdle = await runHookProcess({ ...baseInput, hookEventName: 'SessionStart' }, env);
+    assert.deepEqual(startIdle, {});
+    const preIdle = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    assert.deepEqual(preIdle, {});
+    assert.equal(existsSync(stateFile), false);
+
+    // 2. 会话启动后用户新运行服务 api：下一轮开场（invocationNum=0）应立即感知并记录 0600 哈希指纹
+    await manager.startItem(wsDir, 'task:api');
+
+    // 2a. 单轮内工具续调（invocationNum > 0）必须直接静默跳过
+    const midTurn = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 1 }, env);
+    assert.deepEqual(midTurn, {});
+    assert.equal(existsSync(stateFile), false);
+
+    // 2b. 每轮开场（invocationNum=0）命中新增运行服务并注入
+    const turn2 = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    const turn2Msg = turn2.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.match(turn2Msg, /Running: api \(ready, http:\/\/127\.0\.0\.1:19191\/, log: /);
+    assert.equal(existsSync(stateFile), true);
+    if (process.platform !== 'win32') {
+      assert.equal(statSync(stateFile).mode & 0o777, 0o600);
+    }
+
+    // 3. 下一轮开场状态未变化：直接返回 {}（兼容 invocationNum=0 显式传值与 proto3 省略零值）
+    const turn3 = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    assert.deepEqual(turn3, {});
+    const turn3Omitted = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation' }, env);
+    assert.deepEqual(turn3Omitted, {});
+
+    // 4. 新会话开场（conv-2）SessionStart 已注入后，紧跟其后的第 1 轮 PreInvocation 不应重复注入
+    const conv2Start = await runHookProcess({
+      ...baseInput,
+      conversationId: 'conv-2',
+      hookEventName: 'SessionStart',
+    }, env);
+    assert.match(conv2Start.injectSteps?.[0]?.systemMessage?.systemMessage || '', /Running: api/);
+    const conv2Turn1 = await runHookProcess({
+      ...baseInput,
+      conversationId: 'conv-2',
+      hookEventName: 'PreInvocation',
+      invocationNum: 0,
+    }, env);
+    assert.deepEqual(conv2Turn1, {});
+
+    // 5. 会话中途新增失败任务：状态指纹变化，下一轮开场增量同步最新状态
+    await assert.rejects(() => manager.startItem(wsDir, 'task:broken'));
+    const turn4 = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    const turn4Msg = turn4.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+    assert.match(turn4Msg, /Running: api/);
+    assert.match(turn4Msg, /Failed: broken/);
+
+    // 5b. 再次无变化则继续静默
+    const turn5 = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    assert.deepEqual(turn5, {});
+
+    // 6. 停止服务且失败任务修复重跑成功后恢复真正空闲：返回 {} 并自动清理 conv-1 的指纹记录
+    await manager.stopItem(wsDir, 'task:api');
+    writeFileSync(checkScript, "console.log('build ok'); process.exit(0);\n");
+    await manager.startItem(wsDir, 'task:broken');
+    const turn6Idle = await runHookProcess({ ...baseInput, hookEventName: 'PreInvocation', invocationNum: 0 }, env);
+    assert.deepEqual(turn6Idle, {});
+
+    // 6b. 清理 conv-2 后整个状态文件应自动删除，不留残余
+    const conv2Idle = await runHookProcess({
+      ...baseInput,
+      conversationId: 'conv-2',
+      hookEventName: 'PreInvocation',
+      invocationNum: 0,
+    }, env);
+    assert.deepEqual(conv2Idle, {});
+    assert.equal(existsSync(stateFile), false);
+
+    // 7. 空闲后再重新启动服务：验证 hooks.json 真实内联命令入口（invocationNum=1 静默，invocationNum=0 注入）
+    await manager.startItem(wsDir, 'task:api');
+    const hooksCfg = JSON.parse(readFileSync(join(repoRoot, 'hooks.json'), 'utf8'));
+    const preCmd = hooksCfg?.['agy-run-status']?.PreInvocation?.[0]?.command;
+    assert.ok(typeof preCmd === 'string' && preCmd.length > 0);
+    const shellBin = process.platform === 'win32' ? 'cmd' : 'sh';
+    const shellArgs = process.platform === 'win32' ? ['/c', preCmd] : ['-c', preCmd];
+    const runShellHook = (payload) => new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(shellBin, shellArgs, {
+        cwd: repoRoot,
+        env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let out = '';
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => { out += chunk; });
+      child.on('error', rejectPromise);
+      child.on('close', (code) => {
+        assert.equal(code, 0);
+        resolvePromise(JSON.parse(out));
+      });
+      child.stdin.end(JSON.stringify(payload));
+    });
+    const skippedViaHooksJson = await runShellHook({ ...baseInput, invocationNum: 1 });
+    assert.deepEqual(skippedViaHooksJson, {});
+    const restartOut = await runShellHook({ ...baseInput, invocationNum: 0 });
+    assert.match(restartOut.injectSteps?.[0]?.systemMessage?.systemMessage || '', /Running: api/);
 
     await manager.stopItem(wsDir, 'task:api');
   } finally {

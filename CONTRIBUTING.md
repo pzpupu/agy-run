@@ -7,7 +7,7 @@ Thank you for your interest in contributing to `agy-run`!
 Please keep these invariants in mind when proposing changes:
 
 - **Zero runtime dependencies & zero build step**: Everything runs directly on Node.js >= 20 ESM and standard browser APIs.
-- **Low-intrusion plugin surface**: Keep the bundle strictly to `1 Sidecar + 1 SessionStart Hook` (no MCP servers, global Rules, or Skills).
+- **Low-intrusion plugin surface**: Keep the bundle strictly to `1 Sidecar + 1 Hook script (SessionStart + PreInvocation)` (no MCP servers, global Rules, or Skills).
 - **Safe process & file boundaries**: Never weaken loopback-only binding, token verification, symlink/workspace checks, or external process safety guards.
 - **Isolated CSS tokens**: Prefix internal UI custom properties with `--ar-*` so they never collide with Antigravity host theme variables.
 

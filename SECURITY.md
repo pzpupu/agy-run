@@ -2,7 +2,7 @@
 
 ## Security Model
 
-`agy-run` runs locally as an Antigravity UI Sidecar and `SessionStart` Hook. Because it spawns workspace commands, inspects local user processes, and can write to `.vscode/tasks.json`, it is designed with strict local-only security boundaries:
+`agy-run` runs locally as an Antigravity UI Sidecar and `SessionStart` / `PreInvocation` Hook. Because it spawns workspace commands, inspects local user processes, and can write to `.vscode/tasks.json`, it is designed with strict local-only security boundaries:
 
 1. **Loopback-only HTTP server & constant-time token auth**
    - The Sidecar binds exclusively to `127.0.0.1` (never `0.0.0.0`).
@@ -16,7 +16,7 @@
 
 3. **Environment & file isolation**
    - `ANTIGRAVITY_SIDECAR_*` and `ANTIGRAVITY_CSRF_TOKEN` are stripped before spawning any workspace child process.
-   - `runtime.json` and mirrored plain-text task logs are written atomically with mode `0600` (inside `0700` directories on POSIX).
+   - `runtime.json`, mirrored plain-text task logs, and per-conversation hook deduplication fingerprints (`scratch/.agy-run-hook-state.json`, storing only SHA-256 digests and auto-removed when idle) are written atomically with mode `0600` (inside `0700` runtime/log directories on POSIX).
    - `/api/resolve-file` checks both lexical path containment and `fs.realpathSync()` so symlinks inside a workspace cannot escape the workspace root.
    - `/api/open-url` strictly allows only `http:` and `https:` URLs.
 

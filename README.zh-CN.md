@@ -51,7 +51,7 @@
 | **运行期依赖与构建步骤** | **`0`** | 纯 Node.js `>= 20` 内置模块 + 原生浏览器脚本，无需 `npm install` 或打包 |
 | **空闲上下文开销** | **`0 tokens`** | 空闲项目 Hook 直接返回 `{}`；所有任务停止后输入框状态胶囊自动消失 |
 | **后台外网请求与遥测** | **`0`** | 100% 本地 `127.0.0.1` 回环运行，纯静态清单解析，零数据上报 |
-| **扩展面总数** | **`1` Sidecar + `1` Hook** | 1 个本地侧边栏面板 + 1 个 `<50ms` fail-open 的 `SessionStart` 钩子 |
+| **扩展面总数** | **`1` Sidecar + `1` Hook 脚本** | 1 个本地侧边栏面板 + 1 个 `<50ms` fail-open 钩子脚本（`SessionStart` + 每轮开场 `PreInvocation`） |
 | **仓库侵入性** | **零修改** | 无需改动项目文件即可开箱运行；发现阶段绝不执行任何项目 CLI |
 
 ---
@@ -65,7 +65,7 @@ flowchart LR
   User["侧边栏面板 / 外部终端"] --> Mgr["agy-run 进程编排引擎"]
   Mgr -->|"剥离 ANSI · 0600 落盘"| Logs["本地纯文本日志"]
   Mgr -->|"仅活跃 / 失败时显示"| Capsule["输入框实时状态胶囊"]
-  Mgr -->|"仅活跃 / 失败 (<50ms)"| Hook["SessionStart 启动钩子"]
+  Mgr -->|"仅活跃 / 失败 (<50ms)"| Hook["SessionStart + PreInvocation 钩子"]
   Capsule --> Agent["Antigravity 模型"]
   Hook --> Agent
   Logs -->|"原生 read_file 直读"| Agent
@@ -76,8 +76,8 @@ flowchart LR
 
 1. **输入框实时状态胶囊（有状态才出现）**
    只要当前工作区存在运行中或失败的任务（含外部进程），面板会自动在聊天输入框上方同步一条紧凑状态胶囊（包含服务名、探测端口与日志路径）；全部空闲后自动移除，零视觉与上下文残留。
-2. **新对话 `<50ms` 按需感知（`SessionStart` Hook）**
-   每次新对话开场时低延迟查询本地 Sidecar：空闲工作区返回 `{}`（`0 tokens`）；存在活跃或失败任务时仅注入一行紧凑摘要，让模型不再重复拉起已占用端口的服务：
+2. **新对话与每轮开场 `<50ms` 按需增量感知（`SessionStart` + `PreInvocation`）**
+   在新对话开场（`SessionStart`）以及每轮用户发言开场（`PreInvocation`，仅在 `invocationNum === 0` 时触发）低延迟查询本地 Sidecar：空闲工作区或状态未变化时直接返回 `{}`（`0 tokens`，按会话 SHA-256 指纹去重）；仅在存在活跃或失败任务且状态变更时注入一行紧凑摘要（即便侧边栏处于折叠态也能感知中途启动的服务或失败命令），避免模型重复拉起已占用端口的服务：
    ```text
    [agy-run] Workspace demo-app | Running: api (ready, http://127.0.0.1:8080, log: .../api-a1b2c3.log) | Failed: test (exit 1, log: .../test-d4e5f6.log) | Inspect plain-text logs above with read_file; do not re-launch already-running services.
    ```
@@ -223,7 +223,7 @@ node scripts/install.mjs install --link
 | **插件清单** | [`plugin.json`](plugin.json) | 符合官方规范的插件元数据，通过 `agy plugin validate --strict` 零警告校验 |
 | **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | 仅绑定 `127.0.0.1` 的 HTTP + SSE 服务与零构建模块化原生前端 |
 | **核心引擎** | [`lib/`](lib/) | JSONC / TOML 解析、多生态清单自动发现、VS Code 与 JetBrains 配置编译、PGID 进程编排、外部进程发现 |
-| **启动钩子** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` 按需状态注入（空闲返回 `{}`） |
+| **生命周期钩子** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` + 每轮开场 `PreInvocation`（`invocationNum === 0`）增量状态注入（空闲或未变更返回 `{}`） |
 | **生命周期 CLI** | [`scripts/install.mjs`](scripts/install.mjs) | 跨平台安装、软链接开发模式、按需更新、`doctor` 自检与身份校验卸载 |
 
 `agy-run` 100% 本地运行：恒定时间 `X-Sidecar-Token` 鉴权、子帧隔离与零 `innerHTML` 渲染、`0600` 运行时与日志权限、工作区软链越界校验、结构化 IDE 参数无 Shell 直传，以及终止外部进程前的祖先链 + `lstart` + `cwd` + 命令多重核验。完整安全模型见 [SECURITY.md](SECURITY.md)。

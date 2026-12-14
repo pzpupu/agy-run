@@ -1,7 +1,7 @@
 (() => {
 /**
  * 面板纯逻辑视图模型（无 DOM 依赖，可直接在 Node 环境下执行单元测试）。
- * 职责：负责活跃任务置顶分组排序、状态聚合、标签页标题、运行态胶囊组装及命令路径折叠。
+ * 职责：负责任务类型/配置种类双分类菜单与置顶分组排序、状态聚合、标签页标题、运行态胶囊组装及命令路径折叠。
  */
 
 const ANSI_STRIP_REGEX = /\u001B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
@@ -16,6 +16,63 @@ const GROUP_KINDS = [
 ];
 
 const KIND_ORDER = new Map(GROUP_KINDS.map((g, idx) => [g.kind, idx]));
+
+const SOURCE_GROUPS = [
+  { source: 'tasks', label: 'tasks.json', groupTitle: 'tasks.json' },
+  { source: 'launch', label: 'launch.json', groupTitle: 'launch.json' },
+  { source: 'idea', label: 'JetBrains', groupTitle: 'JetBrains' },
+  { source: 'package', label: 'package.json', groupTitle: 'package.json' },
+  { source: 'makefile', label: 'Makefile', groupTitle: 'Makefile' },
+  { source: 'justfile', label: 'justfile', groupTitle: 'justfile' },
+  { source: 'taskfile', label: 'Taskfile', groupTitle: 'Taskfile' },
+  { source: 'pyproject', label: 'pyproject.toml', groupTitle: 'pyproject.toml' },
+  { source: 'cargo', label: 'Cargo.toml', groupTitle: 'Cargo.toml' },
+  { source: 'go', label: 'go.mod', groupTitle: 'go.mod' },
+  { source: 'maven', label: 'pom.xml', groupTitle: 'pom.xml' },
+  { source: 'gradle', label: 'Gradle', groupTitle: 'Gradle' },
+  { source: 'deno', label: 'deno.json', groupTitle: 'deno.json' },
+  { source: 'composer', label: 'composer.json', groupTitle: 'composer.json' },
+  { source: 'pubspec', label: 'pubspec.yaml', groupTitle: 'pubspec.yaml' },
+  { source: 'compose', label: 'Compose', groupTitle: 'Docker Compose' },
+  { source: 'unmanaged', labelKey: 'filterUnmanaged', titleKey: 'groupUnmanaged' },
+];
+
+const SOURCE_BY_KEY = new Map(SOURCE_GROUPS.map((g) => [g.source, g]));
+const SOURCE_ORDER = new Map(
+  SOURCE_GROUPS.map((g, idx) => [g.source, g.source === 'unmanaged' ? Number.MAX_SAFE_INTEGER : idx])
+);
+
+const SOURCE_CATEGORY_GROUPS = [
+  { category: 'vscode', label: 'VS Code', subSources: ['tasks', 'launch'] },
+  { category: 'idea', label: 'JetBrains' },
+  { category: 'package', label: 'package.json' },
+  { category: 'makefile', label: 'Makefile' },
+  { category: 'justfile', label: 'justfile' },
+  { category: 'taskfile', label: 'Taskfile' },
+  { category: 'pyproject', label: 'pyproject.toml' },
+  { category: 'cargo', label: 'Cargo.toml' },
+  { category: 'go', label: 'go.mod' },
+  { category: 'maven', label: 'pom.xml' },
+  { category: 'gradle', label: 'Gradle' },
+  { category: 'deno', label: 'deno.json' },
+  { category: 'composer', label: 'composer.json' },
+  { category: 'pubspec', label: 'pubspec.yaml' },
+  { category: 'compose', label: 'Compose' },
+  { category: 'unmanaged', labelKey: 'filterUnmanaged' },
+];
+
+const SOURCE_CATEGORY_BY_KEY = new Map(SOURCE_CATEGORY_GROUPS.map((g) => [g.category, g]));
+const SOURCE_CATEGORY_ORDER = new Map(
+  SOURCE_CATEGORY_GROUPS.map((g, idx) => [g.category, g.category === 'unmanaged' ? Number.MAX_SAFE_INTEGER : idx])
+);
+const SUB_SOURCE_TO_CATEGORY = new Map();
+for (const def of SOURCE_CATEGORY_GROUPS) {
+  if (Array.isArray(def.subSources)) {
+    for (const sub of def.subSources) {
+      SUB_SOURCE_TO_CATEGORY.set(sub, def.category);
+    }
+  }
+}
 
 /**
  * 剥离文本中的 ANSI 控制序列。
@@ -122,6 +179,7 @@ function getUnmanagedViewItems(snapshot) {
     id: ext.id,
     label: ext.label,
     kind: 'unmanaged',
+    source: 'unmanaged',
     detail: '',
     commandPreview: ext.compactCommand || ext.command,
     relativeCwd: ext.relativeCwd || '.',
@@ -207,19 +265,421 @@ function isPrioritizedActive(item, snapshot, pendingActions) {
 }
 
 /**
- * 按当前筛选条件生成展示分组，并将已启动项优先置顶。
+ * 规范化顶部菜单与列表分类模式（默认保持按任务类型分类 `kind`，支持切换为按配置种类 `source`）。
+ *
+ * @param {string | null | undefined} mode
+ * @returns {'kind' | 'source'}
  */
-function getFilteredGroups({ snapshot, filterKind = 'all', runningOnly = false, pendingActions, t }) {
+function normalizeFilterMode(mode) {
+  return mode === 'source' ? 'source' : 'kind';
+}
+
+/**
+ * 归一化任务条目的配置种类标识（供按配置种类筛选与分组统一使用）。
+ *
+ * @param {object | null | undefined} item 视图任务项
+ * @returns {string}
+ */
+function getItemSourceKey(item) {
+  if (!item) return 'other';
+  if (item.unmanaged || item.kind === 'unmanaged') return 'unmanaged';
+  if (typeof item.source === 'string' && item.source.trim()) return item.source.trim();
+  const id = String(item.id || '');
+  if (id.startsWith('launch:') || id.startsWith('compound:')) return 'launch';
+  if (id.startsWith('idea:') || id.startsWith('idea-compound:')) return 'idea';
+  if (id.startsWith('task:')) return 'tasks';
+  return 'other';
+}
+
+/**
+ * 将具体配置来源映射到顶栏一级配置家族键（如 `tasks` / `launch` 统一归入 `vscode`）。
+ *
+ * @param {string} sourceKey 具体配置来源键
+ * @returns {string}
+ */
+function getSourceCategoryKey(sourceKey) {
+  return SUB_SOURCE_TO_CATEGORY.get(sourceKey) || sourceKey;
+}
+
+/**
+ * 提取任务条目所属的顶栏一级配置家族键。
+ *
+ * @param {object | null | undefined} item 视图任务项
+ * @returns {string}
+ */
+function getItemSourceCategoryKey(item) {
+  return getSourceCategoryKey(getItemSourceKey(item));
+}
+
+/**
+ * 解析顶栏一级配置家族的展示标签与未纳管标记。
+ *
+ * @param {string} categoryKey 一级配置家族键
+ * @param {object[]} [sampleItems] 样本任务项
+ * @param {(key: string, vars?: Record<string, string | number>) => string} t 翻译函数
+ * @returns {{ category: string, label: string, isUnmanaged: boolean, hasSubSources: boolean }}
+ */
+function getSourceCategoryMeta(categoryKey, sampleItems, t) {
+  const def = SOURCE_CATEGORY_BY_KEY.get(categoryKey);
+  if (def) {
+    return {
+      category: categoryKey,
+      label: def.labelKey ? t(def.labelKey) : def.label,
+      isUnmanaged: categoryKey === 'unmanaged',
+      hasSubSources: Array.isArray(def.subSources) && def.subSources.length > 0,
+    };
+  }
+  const fallback = getSourceMeta(categoryKey, sampleItems, t);
+  return {
+    category: categoryKey,
+    label: fallback.label,
+    isUnmanaged: fallback.isUnmanaged,
+    hasSubSources: false,
+  };
+}
+
+/**
+ * 解析指定配置种类的胶囊标签、分组标题与未纳管标记。
+ *
+ * @param {string} sourceKey 配置种类键
+ * @param {object[]} [sampleItems] 属于该配置种类的样本任务项（未知来源时回退到 sourceFile）
+ * @param {(key: string, vars?: Record<string, string | number>) => string} t 翻译函数
+ * @returns {{ source: string, label: string, groupTitle: string, isUnmanaged: boolean }}
+ */
+function getSourceMeta(sourceKey, sampleItems, t) {
+  const def = SOURCE_BY_KEY.get(sourceKey);
+  if (def) {
+    return {
+      source: sourceKey,
+      label: def.labelKey ? t(def.labelKey) : def.label,
+      groupTitle: def.titleKey ? t(def.titleKey) : def.groupTitle,
+      isUnmanaged: sourceKey === 'unmanaged',
+    };
+  }
+  const fallbackLabel = sampleItems?.find((i) => typeof i?.sourceFile === 'string' && i.sourceFile.trim())?.sourceFile?.trim()
+    || (sourceKey === 'other' ? t('filterUnmanaged') : sourceKey);
+  const fallbackTitle = sourceKey === 'other' ? t('groupUnmanaged') : fallbackLabel;
+  return {
+    source: sourceKey,
+    label: fallbackLabel,
+    groupTitle: fallbackTitle,
+    isUnmanaged: sourceKey === 'other',
+  };
+}
+
+/**
+ * 按预设配置优先级对配置种类键排序（未知来源保持发现顺序，外部未纳管进程始终置末）。
+ *
+ * @param {string[]} keys
+ * @param {Map<string, number>} [encounterOrder]
+ * @returns {string[]}
+ */
+function sortSourceKeys(keys, encounterOrder = null) {
+  const orderMap = encounterOrder || new Map(keys.map((k, idx) => [k, idx]));
+  return [...keys].sort((a, b) => {
+    const oa = SOURCE_ORDER.has(a) ? SOURCE_ORDER.get(a) : 1000 + (orderMap.get(a) ?? 0);
+    const ob = SOURCE_ORDER.has(b) ? SOURCE_ORDER.get(b) : 1000 + (orderMap.get(b) ?? 0);
+    return oa - ob;
+  });
+}
+
+function sortSourceCategoryKeys(keys, encounterOrder = null) {
+  const orderMap = encounterOrder || new Map(keys.map((k, idx) => [k, idx]));
+  return [...keys].sort((a, b) => {
+    const oa = SOURCE_CATEGORY_ORDER.has(a) ? SOURCE_CATEGORY_ORDER.get(a) : 1000 + (orderMap.get(a) ?? 0);
+    const ob = SOURCE_CATEGORY_ORDER.has(b) ? SOURCE_CATEGORY_ORDER.get(b) : 1000 + (orderMap.get(b) ?? 0);
+    return oa - ob;
+  });
+}
+
+/**
+ * 构造顶部菜单分类模型（支持按任务类型 `kind` 与按配置种类 `source` 两种模式切换）。
+ * - `source` 模式下将 `tasks.json` 与 `launch.json` 合并为顶栏 `VS Code` 分类，具体文件归属在下方列表分组中区分；
+ * - 任一模式存在 >=2 个有效分类（含 `VS Code` 同时包含两个子类）时即启用切换能力，避免落入单分类模式后无法切回；
+ * - 当前模式仅有单一顶栏分类但支持切换时，展示单分类激活胶囊以维持清晰的模式反馈。
+ *
+ * @param {{
+ *   snapshot: object | null | undefined,
+ *   filterMode?: 'kind' | 'source',
+ *   filterKey?: string,
+ *   t: (key: string, vars?: Record<string, string | number>) => string,
+ * }} params
+ * @returns {{
+ *   mode: 'kind' | 'source',
+ *   activeKey: string,
+ *   visible: boolean,
+ *   canToggleMode: boolean,
+ *   pills: Array<{ key: string, label: string, count: number, tooltip: string, active: boolean, singleCategory?: boolean }>,
+ * }}
+ */
+function buildFilterBarModel({ snapshot, filterMode = 'kind', filterKey = 'all', t }) {
+  const mode = normalizeFilterMode(filterMode);
+  const items = getAllViewItems(snapshot);
+  if (items.length === 0) {
+    return { mode, activeKey: 'all', visible: false, canToggleMode: false, pills: [] };
+  }
+
+  const kindCounts = new Map();
+  const categoryBuckets = new Map();
+  const categoryEncounterOrder = new Map();
+  const subKeysByCategory = new Map();
+
+  for (const item of items) {
+    if (KIND_ORDER.has(item.kind)) {
+      kindCounts.set(item.kind, (kindCounts.get(item.kind) || 0) + 1);
+    }
+    const sourceKey = getItemSourceKey(item);
+    const categoryKey = getSourceCategoryKey(sourceKey);
+    if (!categoryEncounterOrder.has(categoryKey)) {
+      categoryEncounterOrder.set(categoryKey, categoryEncounterOrder.size);
+    }
+    let catBucket = categoryBuckets.get(categoryKey);
+    if (!catBucket) {
+      catBucket = [];
+      categoryBuckets.set(categoryKey, catBucket);
+    }
+    catBucket.push(item);
+
+    let subSet = subKeysByCategory.get(categoryKey);
+    if (!subSet) {
+      subSet = new Set();
+      subKeysByCategory.set(categoryKey, subSet);
+    }
+    subSet.add(sourceKey);
+  }
+
+  const kindDefs = [
+    { key: 'compound', labelKey: 'filterCompound' },
+    { key: 'service', labelKey: 'filterService' },
+    { key: 'task', labelKey: 'filterTask' },
+    { key: 'unmanaged', labelKey: 'filterUnmanaged' },
+  ]
+    .filter((d) => (kindCounts.get(d.key) || 0) > 0)
+    .map((d) => ({
+      key: d.key,
+      label: t(d.labelKey),
+      count: kindCounts.get(d.key) || 0,
+      tooltipKey: 'titleFilterKind',
+    }));
+
+  const sourceCategoryDefs = sortSourceCategoryKeys([...categoryBuckets.keys()], categoryEncounterOrder).map((categoryKey) => {
+    const bucket = categoryBuckets.get(categoryKey) || [];
+    const meta = getSourceCategoryMeta(categoryKey, bucket, t);
+    return {
+      key: categoryKey,
+      label: meta.label,
+      count: bucket.length,
+      tooltipKey: meta.isUnmanaged ? 'titleFilterKind' : 'titleFilterSource',
+      hasSubSources: meta.hasSubSources,
+    };
+  });
+
+  const hasMultipleSubSources = sourceCategoryDefs.some((d) => (
+    d.hasSubSources && (subKeysByCategory.get(d.key)?.size || 0) >= 2
+  ));
+  const canToggleMode = kindDefs.length >= 2 || sourceCategoryDefs.length >= 2 || hasMultipleSubSources;
+  if (!canToggleMode) {
+    return { mode, activeKey: 'all', visible: false, canToggleMode: false, pills: [] };
+  }
+
+  const activeDefs = mode === 'source' ? sourceCategoryDefs : kindDefs;
+  if (activeDefs.length === 1) {
+    const only = activeDefs[0];
+    return {
+      mode,
+      activeKey: 'all',
+      visible: true,
+      canToggleMode,
+      pills: [
+        {
+          key: 'all',
+          label: only.label,
+          count: only.count,
+          tooltip: t('titleFilterSingleCategory', { label: only.label, count: only.count }),
+          active: true,
+          singleCategory: true,
+        },
+      ],
+    };
+  }
+
+  const activeKey = filterKey === 'all' || activeDefs.some((d) => d.key === filterKey)
+    ? filterKey
+    : 'all';
+  const pills = [
+    {
+      key: 'all',
+      label: t('filterAll'),
+      count: items.length,
+      tooltip: t('titleFilterAll', { count: items.length }),
+      active: activeKey === 'all',
+    },
+    ...activeDefs.map((d) => ({
+      key: d.key,
+      label: d.label,
+      count: d.count,
+      tooltip: t(d.tooltipKey, { label: d.label, count: d.count }),
+      active: activeKey === d.key,
+    })),
+  ];
+
+  return {
+    mode,
+    activeKey,
+    visible: true,
+    canToggleMode,
+    pills,
+  };
+}
+
+/**
+ * 按当前分类模式（任务类型 `kind` / 配置种类 `source`）与筛选条件生成展示分组，并将已启动项优先置顶。
+ * 在 `source` 模式下，`VS Code` 作为顶栏分类聚合 `tasks.json` 与 `launch.json`，列表分组按子类拆分展示。
+ */
+function getFilteredGroups({
+  snapshot,
+  filterMode = 'kind',
+  filterKind = 'all',
+  filterKey,
+  runningOnly = false,
+  pendingActions,
+  t,
+}) {
+  const mode = normalizeFilterMode(filterMode);
+  const activeFilter = filterKey !== undefined ? filterKey : filterKind;
   const allItems = getAllViewItems(snapshot);
   const filtered = allItems.filter((item) => {
     if (runningOnly && !isPrioritizedActive(item, snapshot, pendingActions)) return false;
-    if (filterKind !== 'all' && item.kind !== filterKind) return false;
+    if (activeFilter !== 'all') {
+      if (mode === 'source') {
+        const sk = getItemSourceKey(item);
+        const ck = getSourceCategoryKey(sk);
+        if (ck !== activeFilter && sk !== activeFilter) return false;
+      } else if (item.kind !== activeFilter) {
+        return false;
+      }
+    }
     return true;
   });
   if (filtered.length === 0) return [];
 
-  if (filterKind !== 'all') {
-    const def = GROUP_KINDS.find((g) => g.kind === filterKind);
+  if (mode === 'source') {
+    const sourceEncounterOrder = new Map();
+    for (const item of allItems) {
+      const sk = getItemSourceKey(item);
+      if (!sourceEncounterOrder.has(sk)) sourceEncounterOrder.set(sk, sourceEncounterOrder.size);
+    }
+
+    // 1. 选中非合并单一配置来源（或直接传入具体子类键）：单分组展示且活跃项置顶
+    const isMergedCategoryFilter = activeFilter !== 'all'
+      && Array.isArray(SOURCE_CATEGORY_BY_KEY.get(activeFilter)?.subSources);
+    if (activeFilter !== 'all' && !isMergedCategoryFilter) {
+      const activeItems = [];
+      const inactiveItems = [];
+      for (const item of filtered) {
+        if (isPrioritizedActive(item, snapshot, pendingActions)) activeItems.push(item);
+        else inactiveItems.push(item);
+      }
+      const meta = getSourceMeta(activeFilter, filtered, t);
+      return [{
+        kind: activeFilter,
+        source: activeFilter,
+        category: getSourceCategoryKey(activeFilter),
+        key: `source:${activeFilter}`,
+        title: meta.groupTitle,
+        items: [...activeItems, ...inactiveItems],
+      }];
+    }
+
+    // 2. 选中合并父分类（如 VS Code）：按子类（tasks.json / launch.json）拆分分组并始终保留子类标题
+    if (isMergedCategoryFilter) {
+      const bySub = new Map();
+      for (const item of filtered) {
+        const sk = getItemSourceKey(item);
+        let list = bySub.get(sk);
+        if (!list) {
+          list = [];
+          bySub.set(sk, list);
+        }
+        list.push(item);
+      }
+      const groups = [];
+      for (const sourceKey of sortSourceKeys([...bySub.keys()], sourceEncounterOrder)) {
+        const list = bySub.get(sourceKey) || [];
+        if (list.length === 0) continue;
+        const activeItems = [];
+        const inactiveItems = [];
+        for (const item of list) {
+          if (isPrioritizedActive(item, snapshot, pendingActions)) activeItems.push(item);
+          else inactiveItems.push(item);
+        }
+        const meta = getSourceMeta(sourceKey, list, t);
+        groups.push({
+          kind: sourceKey,
+          source: sourceKey,
+          category: activeFilter,
+          key: `source:${sourceKey}`,
+          title: meta.groupTitle,
+          alwaysShowHeading: true,
+          items: [...activeItems, ...inactiveItems],
+        });
+      }
+      return groups;
+    }
+
+    // 3. 全部视图：活跃项统一置顶，其余按具体配置子类（tasks.json / launch.json / IDEA / package.json ...）分组
+    const activeItems = [];
+    const inactiveBySource = new Map();
+    for (const item of filtered) {
+      const sourceKey = getItemSourceKey(item);
+      if (isPrioritizedActive(item, snapshot, pendingActions)) {
+        activeItems.push(item);
+      } else {
+        let list = inactiveBySource.get(sourceKey);
+        if (!list) {
+          list = [];
+          inactiveBySource.set(sourceKey, list);
+        }
+        list.push(item);
+      }
+    }
+    const rankOf = (sourceKey) => (
+      SOURCE_ORDER.has(sourceKey)
+        ? SOURCE_ORDER.get(sourceKey)
+        : 1000 + (sourceEncounterOrder.get(sourceKey) ?? 0)
+    );
+    activeItems.sort((a, b) => (
+      (rankOf(getItemSourceKey(a)) - rankOf(getItemSourceKey(b)))
+      || ((KIND_ORDER.get(a.kind) ?? 99) - (KIND_ORDER.get(b.kind) ?? 99))
+    ));
+
+    const groups = [];
+    if (activeItems.length > 0) {
+      groups.push({ key: 'active', kind: 'active', title: t('groupActive'), activeGroup: true, items: activeItems });
+    }
+    if (!runningOnly) {
+      for (const sourceKey of sortSourceKeys([...inactiveBySource.keys()], sourceEncounterOrder)) {
+        const list = inactiveBySource.get(sourceKey);
+        if (list && list.length > 0) {
+          const meta = getSourceMeta(sourceKey, list, t);
+          const categoryKey = getSourceCategoryKey(sourceKey);
+          groups.push({
+            kind: sourceKey,
+            source: sourceKey,
+            category: categoryKey,
+            key: `source:${sourceKey}`,
+            title: meta.groupTitle,
+            alwaysShowHeading: categoryKey !== sourceKey,
+            items: list,
+          });
+        }
+      }
+    }
+    return groups;
+  }
+
+  if (activeFilter !== 'all') {
+    const def = GROUP_KINDS.find((g) => g.kind === activeFilter);
     if (!def) return [];
     const activeItems = [];
     const inactiveItems = [];
@@ -464,6 +924,10 @@ globalThis.__agyRunViewModel = {
   SPLIT_MIN_WIDTH,
   GROUP_KINDS,
   KIND_ORDER,
+  SOURCE_GROUPS,
+  SOURCE_ORDER,
+  SOURCE_CATEGORY_GROUPS,
+  SOURCE_CATEGORY_ORDER,
   stripAnsi,
   uriToPath,
   pathToUri,
@@ -479,6 +943,13 @@ globalThis.__agyRunViewModel = {
   computeStatusSummary,
   formatTabTitle,
   isPrioritizedActive,
+  normalizeFilterMode,
+  getItemSourceKey,
+  getSourceCategoryKey,
+  getItemSourceCategoryKey,
+  getSourceCategoryMeta,
+  getSourceMeta,
+  buildFilterBarModel,
   getFilteredGroups,
   computeGroupsLayoutKey,
   formatCompactServiceTag,

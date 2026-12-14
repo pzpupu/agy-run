@@ -227,7 +227,10 @@ svg { display: block; flex-shrink: 0; }
   align-items: center;
   gap: 6px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+}
+.top-left:has(> :not([hidden])) {
+  min-width: 112px;
 }
 
 .ws-select-wrap {
@@ -343,11 +346,13 @@ svg { display: block; flex-shrink: 0; }
 }
 .icon-btn:active:not(:disabled) { transform: scale(0.92); }
 .icon-btn.sm { width: 26px; height: 26px; border-radius: 7px; }
-.icon-btn.layout-toggle.active {
+.icon-btn.layout-toggle.active,
+.icon-btn.mode-toggle.active {
   background: var(--ar-surface-active);
   color: var(--ar-fg);
 }
-.icon-btn.layout-toggle.active:hover:not(:disabled) {
+.icon-btn.layout-toggle.active:hover:not(:disabled),
+.icon-btn.mode-toggle.active:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ar-fg) 16%, var(--ar-bg));
 }
 
@@ -396,6 +401,18 @@ svg { display: block; flex-shrink: 0; }
   scrollbar-width: none;
 }
 .filter-bar::-webkit-scrollbar { display: none; }
+.filter-bar.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+}
+.filter-bar.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px);
+}
+.filter-bar.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 20px), transparent 100%);
+}
 
 .pill-btn {
   height: 28px;
@@ -422,6 +439,12 @@ svg { display: block; flex-shrink: 0; }
 .pill-btn.active:hover {
   background: var(--ar-accent-bg-hover);
   color: var(--ar-accent-fg);
+}
+.pill-btn.single-category {
+  cursor: default;
+}
+.pill-btn.single-category:active {
+  transform: none;
 }
 
 /* 高对比单色主按钮 */

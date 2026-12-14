@@ -9,6 +9,7 @@
 
 const { createTranslator, detectLocale } = globalThis.__agyRunI18n;
 const {
+  buildFilterBarModel,
   buildTaskSignal,
   buildWorkspaceStatusCapsule,
   compactCommandPreview,
@@ -24,6 +25,7 @@ const {
   getPrimaryConfigPath,
   hasActiveConversationAgent,
   isActive,
+  normalizeFilterMode,
   normalizeLayoutMode,
   pathToUri,
   pickDefaultActiveTaskId,
@@ -56,6 +58,7 @@ const FILE_LOC_REGEX = /((?:(?:\.\.?\/)?[A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)*)
 const WORKSPACE_BOOT_TIMEOUT_MS = 1500;
 const FETCH_TIMEOUT_MS = 8000;
 const LAYOUT_STORAGE_KEY = 'agy-run:layout-mode';
+const FILTER_MODE_STORAGE_KEY = 'agy-run:filter-mode';
 const SIDEBAR_WIDTH_STORAGE_KEY = 'agy-run:sidebar-width';
 const DRAWER_HEIGHT_STORAGE_KEY = 'agy-run:drawer-height';
 
@@ -140,7 +143,8 @@ const state = {
   bootSettled: false,
   bootTimer: null,
   snapshot: null,
-  filterKind: 'all',
+  filterMode: normalizeFilterMode(readStoredSetting(FILTER_MODE_STORAGE_KEY)),
+  filterKey: 'all',
   runningOnly: false,
   selectedId: null,
   parentCompoundId: null,
@@ -183,6 +187,7 @@ const el = {
   configPopover: document.getElementById('configPopover'),
   reloadBtn: document.getElementById('reloadBtn'),
   reloadIcon: document.getElementById('reloadIcon'),
+  filterModeBtn: document.getElementById('filterModeBtn'),
   layoutToggleBtn: document.getElementById('layoutToggleBtn'),
   filterBar: document.getElementById('filterBar'),
   warningsBar: document.getElementById('warningsBar'),
@@ -499,6 +504,21 @@ function iconLayoutStacked() {
     { tag: 'line', attrs: { x1: '3', y1: '13.5', x2: '21', y2: '13.5', 'stroke-width': '1.9' } },
   ], 15.5);
 }
+function iconFilterModeKind() {
+  return createSvg([
+    { tag: 'rect', attrs: { x: '3.5', y: '3.5', width: '7', height: '7', rx: '1.6', 'stroke-width': '1.9' } },
+    { tag: 'rect', attrs: { x: '13.5', y: '3.5', width: '7', height: '7', rx: '1.6', 'stroke-width': '1.9' } },
+    { tag: 'rect', attrs: { x: '3.5', y: '13.5', width: '7', height: '7', rx: '1.6', 'stroke-width': '1.9' } },
+    { tag: 'rect', attrs: { x: '13.5', y: '13.5', width: '7', height: '7', rx: '1.6', 'stroke-width': '1.9' } },
+  ], 15.5);
+}
+function iconFilterModeSource() {
+  return createSvg([
+    { tag: 'polygon', attrs: { points: '12 3.5 3 8 12 12.5 21 8 12 3.5', 'stroke-width': '1.9' } },
+    { tag: 'polyline', attrs: { points: '3 12.25 12 16.75 21 12.25', 'stroke-width': '1.9' } },
+    { tag: 'polyline', attrs: { points: '3 16.5 12 21 21 16.5', 'stroke-width': '1.9' } },
+  ], 15.5);
+}
 function iconConfigFile(kind) {
   if (kind === 'launch') {
     return createSvg([
@@ -574,6 +594,21 @@ function syncLayoutMode() {
 }
 
 /**
+ * 同步顶部菜单分类模式切换按钮（按任务类型 / 按配置种类）的图标、激活态与悬浮提示。
+ */
+function syncFilterModeButton() {
+  if (!el.filterModeBtn) return;
+  const isSource = state.filterMode === 'source';
+  el.filterModeBtn.classList.toggle('active', isSource);
+  el.filterModeBtn.setAttribute('aria-pressed', String(isSource));
+  setTooltip(
+    el.filterModeBtn,
+    isSource ? t('titleFilterModeSwitchToKind') : t('titleFilterModeSwitchToSource')
+  );
+  el.filterModeBtn.replaceChildren(isSource ? iconFilterModeSource() : iconFilterModeKind());
+}
+
+/**
  * 写入剪贴板（在受限 iframe 环境下自动降级到 textarea + execCommand，提升复制成功率）。
  */
 async function copyTextToClipboard(text) {
@@ -608,7 +643,8 @@ function getSelectedItem() {
 function currentFilteredGroups() {
   return getFilteredGroups({
     snapshot: state.snapshot,
-    filterKind: state.filterKind,
+    filterMode: state.filterMode,
+    filterKey: state.filterKey,
     runningOnly: state.runningOnly,
     pendingActions: state.pendingActions,
     t,
@@ -838,53 +874,61 @@ function renderHeader() {
 }
 
 function renderFilterBar() {
-  const items = getAllViewItems(state.snapshot);
-  if (items.length === 0) {
-    el.filterBar.hidden = true;
+  const model = buildFilterBarModel({
+    snapshot: state.snapshot,
+    filterMode: state.filterMode,
+    filterKey: state.filterKey,
+    t,
+  });
+  state.filterKey = model.activeKey;
+  if (el.filterModeBtn) {
+    el.filterModeBtn.hidden = !model.canToggleMode;
+  }
+  syncFilterModeButton();
+
+  el.filterBar.hidden = !model.visible;
+  el.filterBar.dataset.mode = model.mode;
+  if (!model.visible) {
+    el.filterBar.textContent = '';
+    el.filterBar.classList.remove('fade-left', 'fade-right');
     return;
   }
 
-  const counts = { compound: 0, service: 0, task: 0, unmanaged: 0 };
-  for (const item of items) {
-    if (counts[item.kind] !== undefined) counts[item.kind] += 1;
-  }
-
-  const defs = [
-    { key: 'all', label: t('filterAll') },
-    { key: 'compound', label: t('filterCompound') },
-    { key: 'service', label: t('filterService') },
-    { key: 'task', label: t('filterTask') },
-    { key: 'unmanaged', label: t('filterUnmanaged') },
-  ].filter((d) => d.key === 'all' || counts[d.key] > 0);
-
-  const hasMultipleKinds = defs.length > 2;
-  if (!defs.some((d) => d.key === state.filterKind)) {
-    state.filterKind = 'all';
-  }
-
-  el.filterBar.hidden = !hasMultipleKinds;
-  if (!hasMultipleKinds) return;
-
   el.filterBar.textContent = '';
-  for (const def of defs) {
+  for (const pill of model.pills) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `pill-btn${state.filterKind === def.key ? ' active' : ''}`;
-    btn.textContent = def.label;
-    setTooltip(
-      btn,
-      def.key === 'all'
-        ? t('titleFilterAll', { count: items.length })
-        : t('titleFilterKind', { label: def.label, count: counts[def.key] || 0 })
-    );
+    btn.className = `pill-btn${pill.active ? ' active' : ''}${pill.singleCategory ? ' single-category' : ''}`;
+    btn.dataset.filterKey = pill.key;
+    btn.textContent = pill.label;
+    btn.setAttribute('aria-pressed', String(pill.active));
+    setTooltip(btn, pill.tooltip);
     btn.addEventListener('click', () => {
-      if (state.filterKind === def.key) return;
-      state.filterKind = def.key;
+      if (pill.singleCategory || state.filterKey === pill.key) return;
+      state.filterKey = pill.key;
       renderFilterBar();
       renderList();
+      el.filterBar.querySelector(`.pill-btn[data-filter-key="${CSS.escape(pill.key)}"]`)
+        ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+      requestAnimationFrame(syncFilterBarOverflow);
     });
     el.filterBar.appendChild(btn);
   }
+  requestAnimationFrame(syncFilterBarOverflow);
+}
+
+/**
+ * 同步顶栏分类胶囊条左右溢出状态类，用于按需展示边缘柔边渐隐提示横向可滚。
+ */
+function syncFilterBarOverflow() {
+  if (!el.filterBar || el.filterBar.hidden) return;
+  const maxScroll = el.filterBar.scrollWidth - el.filterBar.clientWidth;
+  if (maxScroll <= 2) {
+    el.filterBar.classList.remove('fade-left', 'fade-right');
+    return;
+  }
+  el.filterBar.classList.toggle('fade-left', el.filterBar.scrollLeft > 2);
+  el.filterBar.classList.toggle('fade-right', el.filterBar.scrollLeft < maxScroll - 2);
 }
 
 function renderWarnings() {
@@ -1249,7 +1293,7 @@ function renderList({ animate = false } = {}) {
     resetBtn.textContent = t('btnShowAll');
     setTooltip(resetBtn, t('titleShowAllTasks'));
     resetBtn.addEventListener('click', () => {
-      state.filterKind = 'all';
+      state.filterKey = 'all';
       state.runningOnly = false;
       renderAll();
     });
@@ -1259,7 +1303,7 @@ function renderList({ animate = false } = {}) {
     return;
   }
 
-  const showHeadings = groups.length > 1;
+  const showHeadings = groups.length > 1 || groups.some((g) => g.alwaysShowHeading);
   for (const group of groups) {
     const sec = document.createElement('section');
     sec.className = 'section';
@@ -2199,6 +2243,25 @@ function handleSseEvent(eventName, payload) {
   });
 })();
 
+el.filterModeBtn?.addEventListener('click', () => {
+  state.filterMode = state.filterMode === 'source' ? 'kind' : 'source';
+  state.filterKey = 'all';
+  writeStoredSetting(FILTER_MODE_STORAGE_KEY, state.filterMode);
+  renderFilterBar();
+  el.filterBar.scrollLeft = 0;
+  renderList({ animate: true });
+  showToast(state.filterMode === 'source' ? t('toastFilterModeSource') : t('toastFilterModeKind'));
+});
+
+el.filterBar?.addEventListener('scroll', syncFilterBarOverflow, { passive: true });
+
+el.filterBar?.addEventListener('wheel', (e) => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.filterBar.scrollWidth > el.filterBar.clientWidth) {
+    e.preventDefault();
+    el.filterBar.scrollLeft += e.deltaY;
+  }
+}, { passive: false });
+
 el.layoutToggleBtn?.addEventListener('click', () => {
   state.preferredLayout = state.preferredLayout === 'split' ? 'stacked' : 'split';
   writeStoredSetting(LAYOUT_STORAGE_KEY, state.preferredLayout);
@@ -2657,10 +2720,17 @@ async function bootstrap() {
     document.documentElement.style.setProperty('--ar-drawer-height', `${Math.round(savedDrawerH)}px`);
   }
   syncLayoutMode();
+  syncFilterModeButton();
   if (typeof ResizeObserver === 'function' && el.app) {
-    new ResizeObserver(() => syncLayoutMode()).observe(el.app);
+    new ResizeObserver(() => {
+      syncLayoutMode();
+      syncFilterBarOverflow();
+    }).observe(el.app);
   } else {
-    window.addEventListener('resize', syncLayoutMode);
+    window.addEventListener('resize', () => {
+      syncLayoutMode();
+      syncFilterBarOverflow();
+    });
   }
   if (window.sidecar && typeof window.sidecar.onWorkspaceChange === 'function') {
     window.sidecar.onWorkspaceChange(applyWorkspaceUris);

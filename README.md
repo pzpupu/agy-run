@@ -23,10 +23,10 @@ English · [简体中文](README.zh-CN.md) · [Design](#minimalist-zero-intrusio
 
 ---
 
-**`agy-run`** brings your project's runnable services and commands into **Google Antigravity's** right auxiliary side panel—auto-discovering `package.json`, `Makefile`, `pyproject.toml`, `Cargo.toml`, `go.mod`, Maven/Gradle, **JetBrains IDEA**, and **VS Code** configs out of the box, while keeping the model automatically aware of running services, ports, and failure logs with **zero idle token tax**.
+**`agy-run`** brings your project's runnable services and commands into **Google Antigravity's** right auxiliary side panel—auto-discovering `package.json`, `Makefile`, `pyproject.toml`, `Cargo.toml`, `go.mod`, Maven/Gradle, **JetBrains**, and **VS Code** configs out of the box, with switchable **Task Type / Config Source** views and official colored brand icons, while keeping the model automatically aware of running services, ports, and failure logs with **zero idle token tax**.
 
 <p align="center">
-  <img src="assets/demo.gif" alt="agy-run workflow demo: multi-ecosystem and JetBrains IDEA auto-discovery, dynamic config switcher, live ANSI logs, URL detection, AI debug handoff, and Dark mode" width="94%" />
+  <img src="assets/demo.gif" alt="agy-run workflow demo: switchable Task Type and Config Source menus, official colored brand icons, multi-ecosystem and JetBrains discovery, live ANSI logs, URL detection, and Dark mode" width="94%" />
 </p>
 
 <details>
@@ -164,7 +164,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | Category | Recognized Files | Automatic Detection Highlights |
 | :--- | :--- | :--- |
 | **VS Code** | `.vscode/tasks.json`, `.vscode/launch.json` | JSONC comments & trailing commas, `${workspaceFolder}` / `${env:...}` / `${input:...}`, `osx`/`linux`/`windows` overrides, `dependsOn` dedupe, `problemMatcher.background`, `compounds`, Go / Flutter / Dart / Node / Python / browser URL runners |
-| **JetBrains / IDEA** | `.run/*.run.xml`, `.idea/runConfigurations/*.xml`, `.idea/workspace.xml` | Spring Boot, Java Application, Maven, Gradle, Shell, npm, Node.js, Go, Python / Django / Flask / FastAPI, Cargo, Makefile, Docker Compose, Flutter / Dart, `CompoundRunConfigurationType` stacks; skips `default`/`temporary` entries; safe `argv` process execution |
+| **JetBrains** | `.run/*.run.xml`, `.idea/runConfigurations/*.xml`, `.idea/workspace.xml` | IntelliJ IDEA, WebStorm, PyCharm, GoLand, RustRover, Android Studio — Spring Boot, Java, Maven, Gradle, Shell, npm, Node.js, Go, Python / Django / Flask / FastAPI, Cargo, Makefile, Docker Compose, Flutter / Dart & `CompoundRunConfigurationType` stacks; skips `default`/`temporary`; safe `argv` process execution |
 | **Node / Deno / PHP** | `package.json`, `deno.json(c)`, `composer.json` | Auto-detects `pnpm` / `bun` / `yarn` / `npm` (`packageManager` > lockfiles > `npm`), skips noisy lifecycle & paired `pre*`/`post*` hooks |
 | **Task Runners** | `Makefile`, `makefile`, `GNUmakefile`, `justfile`, `Taskfile.yml` | `.PHONY`, `##` / `#` doc comments, recipe previews; skips pattern rules, build artifacts, `[private]` & required-arg recipes |
 | **Python** | `pyproject.toml` | Detects `uv` / `poetry` / `pdm` / `pixi` / `rye` / `hatch` / `pipenv` / `.venv`; parses `poe` / `pdm` / `hatch` / `taskipy` / `rye` / `pixi` tasks, console scripts, Django `manage.py runserver`, `pytest`, `ruff`, `mypy` |
@@ -172,7 +172,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | **Java / Mobile / Containers** | `pom.xml`, `build.gradle(.kts)`, `pubspec.yaml`, `compose.yml`, `docker-compose.yml` | `./mvnw` & `./gradlew` wrappers, Spring Boot / Quarkus, Flutter & Dart (`bin/<file>.dart`), `docker compose up` / `down` |
 
 > [!NOTE]
-> **Precedence:** Explicit `.vscode/tasks.json` overrides zero-config manifest auto-discovery (preserving any currently running auto-discovered task as stoppable until exited). `.vscode/launch.json` and JetBrains IDEA configs load alongside both.
+> **Precedence:** Explicit `.vscode/tasks.json` overrides zero-config manifest auto-discovery (preserving any currently running auto-discovered task as stoppable until exited). `.vscode/launch.json` and JetBrains run configs load alongside both.
 >
 > **Missing your ecosystem or IDE?**
 > - **Request support:** [Open an Ecosystem / IDE Support Request](https://github.com/pzpupu/agy-run/issues/new?template=ecosystem_support.yml) with a sample manifest and expected commands.
@@ -182,10 +182,11 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 
 ## Workbench Highlights
 
+- **Dual Category Views & Official Brand Badges** — Switch the topbar between **By Task Type** (`Stacks` / `Services` / `Tasks`) and **By Config Source** (`VS Code` grouping `tasks.json` & `launch.json`, `JetBrains`, and 13+ manifests) in one click with persisted preference and horizontal edge-fade scrolling; idle cards display crisp `18px` official colored brand logos with source hover tooltips that yield cleanly to Restart/Stop controls when running.
 - **Antigravity-Native Dual-Column Split & Adaptive Grid** — Defaults to a side-by-side split layout on panels `>= 540px` (wide live console + compact task sidebar with draggable divider), hides empty log space when idle, toggles **Split / Stacked** in one click, and adapts wide task lists into a 2–4 column grid.
 - **Active-First Sorting & Tactile UI** — Running and starting tasks smoothly float to the top **Running** section with 2D FLIP animations and restart anti-flicker; full Light/Dark host theme isolation (`--ar-*`), custom viewport-aware hover tooltips, `en` / `zh-CN` auto-localization, and `agy-run(n)` tab pills.
 - **Live 38px ANSI Console & Source Jump** — Color ANSI output, `stderr`-only filter, drag/double-click expand, centered empty-log placeholder with in-place **Start**, and clickable `file:line` links opening directly in Antigravity's `fileView`.
-- **Local URL Detection & Dynamic Config Switcher** — Auto-extracts `localhost` / `127.0.0.1` URLs from output or listening ports with 1-click Open and Copy; top-right config switcher opens any active `.vscode`, IDEA, or discovered manifest file directly.
+- **Local URL Detection & Dynamic Config Switcher** — Auto-extracts `localhost` / `127.0.0.1` URLs from output or listening ports with 1-click Open and Copy; top-right config switcher opens any active `.vscode`, JetBrains, or discovered manifest file directly.
 - **Clean Process-Tree & Connection Governance** — Unix `PGID` process-group teardown prevents orphaned ports; visibility-aware SSE capping (`MAX_SSE_CLIENTS = 4`) keeps Chromium's HTTP/1.1 connection pool healthy.
 
 ---
@@ -221,7 +222,7 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 | :--- | :--- | :--- |
 | **Plugin Manifest** | [`plugin.json`](plugin.json) | Antigravity plugin metadata passing `agy plugin validate --strict` |
 | **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | Loopback `127.0.0.1` HTTP + SSE server and zero-build vanilla UI |
-| **Core Engine** | [`lib/`](lib/) | JSONC & TOML parsers, multi-ecosystem discovery, VS Code & IDEA compilers, PGID process manager, external process discovery |
+| **Core Engine** | [`lib/`](lib/) | JSONC & TOML parsers, multi-ecosystem discovery, VS Code & JetBrains compilers, PGID process manager, external process discovery |
 | **Session Hook** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` status injection (`{}` when idle) |
 | **Lifecycle CLI** | [`scripts/install.mjs`](scripts/install.mjs) | Cross-platform install, symlink dev mode, update, `doctor`, safe uninstall |
 
@@ -230,12 +231,12 @@ Clone https://github.com/pzpupu/agy-run.git to ~/.gemini/config/plugins/agy-run,
 ## Development
 
 ```bash
-npm test          # Run unit, linkage, discovery, IDEA, UI view-model, and installer tests
+npm test          # Run unit, linkage, discovery, JetBrains, UI view-model, and installer tests
 npm run validate  # Run `agy plugin validate --strict .`
 npm run doctor    # Run local installation & runtime health checks
 ```
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Open [`examples/polyglot/`](examples/polyglot/README.md) as a workspace to preview all 15 supported config kinds together in the side panel. Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

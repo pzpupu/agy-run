@@ -23,10 +23,10 @@
 
 ---
 
-**`agy-run`（中文界面显示「快捷命令」）** 将项目中的可运行服务与常用命令直接接入 **Google Antigravity** 右侧辅助面板——开箱识别 `package.json`、`Makefile`、`pyproject.toml`、`Cargo.toml`、`go.mod`、Maven/Gradle、**JetBrains IDEA** 与 **VS Code** 配置，同时让模型自动感知运行中服务、端口与报错日志，**空闲工作区零 Token 开销**。
+**`agy-run`（中文界面显示「快捷命令」）** 将项目中的可运行服务与常用命令直接接入 **Google Antigravity** 右侧辅助面板——开箱识别 `package.json`、`Makefile`、`pyproject.toml`、`Cargo.toml`、`go.mod`、Maven/Gradle、**JetBrains** 与 **VS Code** 配置，支持**按任务类型 / 按配置种类**双模式切换与官方彩色品牌标识，同时让模型自动感知运行中服务、端口与报错日志，**空闲工作区零 Token 开销**。
 
 <p align="center">
-  <img src="assets/demo.gif" alt="agy-run 工作流演示：多生态与 JetBrains IDEA 自动发现、动态配置菜单、ANSI 实时日志、URL 探测、一键送 AI 排查与深浅主题切换" width="94%" />
+  <img src="assets/demo.gif" alt="agy-run 工作流演示：按任务类型与按配置种类双模式切换、官方彩色品牌标识、多生态与 JetBrains 自动发现、ANSI 实时日志、URL 探测与深浅主题切换" width="94%" />
 </p>
 
 <details>
@@ -164,7 +164,7 @@ node scripts/install.mjs install --link
 | 分类 | 识别文件 | 自动识别亮点 |
 | :--- | :--- | :--- |
 | **VS Code** | `.vscode/tasks.json`、`.vscode/launch.json` | JSONC 注释与尾逗号、`${workspaceFolder}` / `${env:...}` / `${input:...}`、`osx`/`linux`/`windows` 覆写、`dependsOn` 去重、`problemMatcher.background`、`compounds` 与 Go / Flutter / Dart / Node / Python / 浏览器启动项 |
-| **JetBrains / IDEA** | `.run/*.run.xml`、`.idea/runConfigurations/*.xml`、`.idea/workspace.xml` | Spring Boot、Java Application、Maven、Gradle、Shell、npm、Node.js、Go、Python / Django / Flask / FastAPI、Cargo、Makefile、Docker Compose、Flutter / Dart 与 `CompoundRunConfigurationType` 组合栈；跳过 `default`/`temporary`；结构化参数直传 argv 防 Shell 注入 |
+| **JetBrains** | `.run/*.run.xml`、`.idea/runConfigurations/*.xml`、`.idea/workspace.xml` | 通用覆盖 IntelliJ IDEA、WebStorm、PyCharm、GoLand、RustRover、Android Studio 等：支持 Spring Boot、Java、Maven、Gradle、Shell、npm、Node.js、Go、Python / Django / Flask / FastAPI、Cargo、Makefile、Docker Compose、Flutter / Dart 与 `CompoundRunConfigurationType` 组合栈；跳过 `default`/`temporary`；结构化参数直传 argv 防 Shell 注入 |
 | **Node / Deno / PHP** | `package.json`、`deno.json(c)`、`composer.json` | 按 `packageManager` > 锁文件 > `npm` 自动选用 `pnpm`/`bun`/`yarn`/`npm`，过滤内置生命周期与成对 `pre*`/`post*` 钩子 |
 | **任务编排工具** | `Makefile`、`makefile`、`GNUmakefile`、`justfile`、`Taskfile.yml` | 支持 `.PHONY`、`##`/`#` 自文档注释与配方预览；自动跳过模式规则、构建产物、私有项与必填参数配方 |
 | **Python** | `pyproject.toml` | 探测 `uv`/`poetry`/`pdm`/`pixi`/`rye`/`hatch`/`pipenv`/`.venv`；识别 `poe`/`pdm`/`hatch`/`taskipy`/`rye`/`pixi` 任务表、控制台入口，以及 Django `manage.py runserver`、`pytest`、`ruff`、`mypy` |
@@ -172,7 +172,7 @@ node scripts/install.mjs install --link
 | **Java / 移动 / 容器** | `pom.xml`、`build.gradle(.kts)`、`pubspec.yaml`、`compose.yml`、`docker-compose.yml` | `./mvnw` 与 `./gradlew` 封装器、Spring Boot / Quarkus、Flutter / Dart（显式 `bin/<file>.dart`）、`docker compose up`/`down` |
 
 > [!NOTE]
-> **优先级规则：** 一旦项目显式配置了 `.vscode/tasks.json`，自动发现会平滑退让（运行中的旧服务仍保留可见可停）；`.vscode/launch.json` 与 JetBrains IDEA 运行配置则与两者自然共存。
+> **优先级规则：** 一旦项目显式配置了 `.vscode/tasks.json`，自动发现会平滑退让（运行中的旧服务仍保留可见可停）；`.vscode/launch.json` 与 JetBrains 运行配置则与两者自然共存。
 >
 > **需要接入新生态或 IDE？**
 > - **提交支持请求：** [发起新生态 / IDE 支持 Issue](https://github.com/pzpupu/agy-run/issues/new?template=ecosystem_support.yml)，附上示例配置文件与期望启动命令即可。
@@ -182,10 +182,11 @@ node scripts/install.mjs install --link
 
 ## 侧边栏工作台体验
 
+- **双模式顶栏分类与官方品牌标识** — 顶栏支持一键切换**按任务类型**（`组合` / `服务` / `命令`）与**按配置种类**（`VS Code` 聚合 `tasks.json` 与 `launch.json`、`JetBrains` 及 13 类项目清单）并持久化记忆，支持横向滚轮与边缘渐隐；空闲卡片右侧展示 `18px` 官方彩色 LOGO（悬停提示来源），运行中平滑让位给重启/停止按钮。
 - **Antigravity 原生双列与自适应网格** — 面板宽度 `>= 540px` 默认开启双列布局（左侧宽日志区 + 右侧紧凑任务栏，支持拖拽分栏与一键切换双列/上下），空闲时自动隐藏空白日志区并按宽度切换 2–4 列网格。
 - **活跃任务置顶与触感 UI** — 启动中的任务通过二维 FLIP 动画平滑置顶至「运行中」（重启防闪烁）；内置 `--ar-*` 深浅主题隔离、全量视口自适应悬浮提示、中英文自动切换及 `快捷命令(n)` 标签页胶囊。
 - **38px 实时 ANSI 控制台与源码跳转** — ANSI 色彩输出、仅看 `stderr` 过滤、拖拽/双击全宽展开、未运行任务原地启动占位，以及点击日志 `file:line` 直接在 Antigravity `fileView` 打开源码。
-- **本地 URL 探测与动态配置入口** — 自动提取输出或监听端口中的 `localhost` / `127.0.0.1` 地址（一键打开 / 复制）；顶栏配置菜单动态汇总全部生效的 `.vscode`、IDEA 与项目清单文件，一键直达编辑。
+- **本地 URL 探测与动态配置入口** — 自动提取输出或监听端口中的 `localhost` / `127.0.0.1` 地址（一键打开 / 复制）；顶栏配置菜单动态汇总全部生效的 `.vscode`、JetBrains 与项目清单文件，一键直达编辑。
 - **可靠进程树与连接池治理** — Unix 独立进程组（`PGID`）彻底回收子进程树避免端口残留；双层可见性 SSE 限流（`MAX_SSE_CLIENTS = 4`）防止耗尽浏览器 HTTP/1.1 并发连接槽位。
 
 ---
@@ -221,7 +222,7 @@ node scripts/install.mjs install --link
 | :--- | :--- | :--- |
 | **插件清单** | [`plugin.json`](plugin.json) | 符合官方规范的插件元数据，通过 `agy plugin validate --strict` 零警告校验 |
 | **UI Sidecar** | [`sidecars/runner/`](sidecars/runner/) | 仅绑定 `127.0.0.1` 的 HTTP + SSE 服务与零构建模块化原生前端 |
-| **核心引擎** | [`lib/`](lib/) | JSONC / TOML 解析、多生态清单自动发现、VS Code 与 IDEA 配置编译、PGID 进程编排、外部进程发现 |
+| **核心引擎** | [`lib/`](lib/) | JSONC / TOML 解析、多生态清单自动发现、VS Code 与 JetBrains 配置编译、PGID 进程编排、外部进程发现 |
 | **启动钩子** | [`hooks.json`](hooks.json) → [`scripts/session-start.mjs`](scripts/session-start.mjs) | `<50ms` fail-open `SessionStart` 按需状态注入（空闲返回 `{}`） |
 | **生命周期 CLI** | [`scripts/install.mjs`](scripts/install.mjs) | 跨平台安装、软链接开发模式、按需更新、`doctor` 自检与身份校验卸载 |
 
@@ -230,12 +231,12 @@ node scripts/install.mjs install --link
 ## 本地开发与测试
 
 ```bash
-npm test          # 运行全部后端、联动、自动发现、IDEA、前端视图模型与安装器测试
+npm test          # 运行全部后端、联动、自动发现、JetBrains、前端视图模型与安装器测试
 npm run validate  # 执行 `agy plugin validate --strict .` 严格校验
 npm run doctor    # 运行本机安装与运行态自检
 ```
 
-欢迎提 Issue 与 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+将 [`examples/polyglot/`](examples/polyglot/README.md) 作为工作区打开即可在侧边栏一次性预览全部 15 类配置的分类与官方图标效果。欢迎提 Issue 与 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 开源协议
 

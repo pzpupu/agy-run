@@ -3,6 +3,25 @@
 All notable changes to `agy-run` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-14
+
+### Added
+
+- **Dual topbar classification modes (`sidecars/runner/ui/`)**:
+  - Added a persistent **By Config Source** (`source`) topbar classification mode alongside the original **By Task Type** (`kind`: Stacks / Services / Tasks / Other) mode, switchable via a top-right toggle button (`#filterModeBtn`, persisted in `localStorage` under `agy-run:filter-mode`) with bilingual tooltips, toast confirmation, and 2D FLIP group transitions.
+  - Merged `.vscode/tasks.json` and `.vscode/launch.json` under a single `VS Code` topbar pill while splitting `tasks.json` and `launch.json` into clear subcategories in the task list below; kept topbar single-row across narrow and wide panels with mouse-wheel horizontal scrolling and dynamic `mask-image` edge fades.
+  - Added graceful single-category fallback so switching into a single-source or single-kind view preserves clear mode feedback without collapsing the topbar.
+- **Official colored brand logos on task cards (`sidecars/runner/ui/app.js`, `styles.css`)**:
+  - Added zero-dependency inline multi-color vector brand logos for all 17 config/process sources (`VS Code` tasks & launch, `JetBrains`, `Node.js`, `Python`, `Rust`, `Go`, `Docker`, `Flutter`, `Maven`, `Gradle`, `Deno`, `PHP`, `Makefile`, `justfile`, `Taskfile`, and external terminal processes).
+  - Rendered as crisp right-aligned `18px` (`16px` in compact split sidebar) brand badges with source hover tooltips on idle cards, yielding smoothly to opaque Restart/Stop buttons when running.
+- **Runnable IDE configs & 15-ecosystem showcase workspace (`.vscode/launch.json`, `.run/`, `examples/polyglot/`)**:
+  - Added real runnable VS Code launch and JetBrains run configs at the repository root plus a self-contained `examples/polyglot/` showcase workspace covering all 15 supported config kinds (excluded from published runtime packages).
+
+### Changed
+
+- **Unified `JetBrains` naming across UI & docs**: Renamed user-facing `IDEA` labels to `JetBrains` across the topbar pills, group headings, empty-state guidance, and AI context summaries to accurately cover all JetBrains IDEs (IntelliJ IDEA, WebStorm, PyCharm, GoLand, RustRover, Android Studio, etc.) while keeping internal `source: 'idea'` protocol compatibility.
+- **Refreshed bilingual docs & visual assets (`README.md`, `README.zh-CN.md`, `assets/`)**: Updated Light/Dark static previews and `assets/demo.gif` to showcase dual category switching, official colored brand icons, live split ANSI logs, and Dark mode.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

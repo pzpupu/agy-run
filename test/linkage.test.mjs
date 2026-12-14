@@ -20,14 +20,30 @@ function runHookProcess(inputObj, env) {
     const child = spawn(process.execPath, [hookEntry], {
       env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     let out = '';
+    let errText = '';
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      rejectPromise(new Error(`Hook process timed out. stderr: ${errText}`));
+    }, 10_000);
     child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('error', rejectPromise);
+    child.stderr.on('data', (chunk) => { errText += chunk; });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      rejectPromise(err);
+    });
     child.on('close', (code) => {
-      assert.equal(code, 0);
-      resolvePromise(JSON.parse(out));
+      clearTimeout(timer);
+      try {
+        assert.equal(code, 0, `Hook exited with ${code}, stderr: ${errText}`);
+        resolvePromise(JSON.parse(out));
+      } catch (err) {
+        rejectPromise(err);
+      }
     });
     child.stdin.end(JSON.stringify(inputObj));
   });
@@ -324,21 +340,37 @@ test('PreInvocation 每轮开场增量同步：仅活跃/失败且状态变更�
     const hooksCfg = JSON.parse(readFileSync(join(repoRoot, 'hooks.json'), 'utf8'));
     const preCmd = hooksCfg?.['agy-run-status']?.PreInvocation?.[0]?.command;
     assert.ok(typeof preCmd === 'string' && preCmd.length > 0);
-    const shellBin = process.platform === 'win32' ? 'cmd' : 'sh';
-    const shellArgs = process.platform === 'win32' ? ['/c', preCmd] : ['-c', preCmd];
+    // 使用 shell: true 让 Node 在 Windows 自动走 cmd /d /s /c + windowsVerbatimArguments，避免把内联引号转义破坏
     const runShellHook = (payload) => new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn(shellBin, shellArgs, {
+      const child = spawn(preCmd, {
+        shell: true,
         cwd: repoRoot,
         env,
         stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
       });
       let out = '';
+      let errText = '';
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+        rejectPromise(new Error(`Shell hook timed out. stderr: ${errText}`));
+      }, 10_000);
       child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
       child.stdout.on('data', (chunk) => { out += chunk; });
-      child.on('error', rejectPromise);
+      child.stderr.on('data', (chunk) => { errText += chunk; });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        rejectPromise(err);
+      });
       child.on('close', (code) => {
-        assert.equal(code, 0);
-        resolvePromise(JSON.parse(out));
+        clearTimeout(timer);
+        try {
+          assert.equal(code, 0, `Shell hook exited with ${code}, stderr: ${errText}`);
+          resolvePromise(JSON.parse(out));
+        } catch (err) {
+          rejectPromise(err);
+        }
       });
       child.stdin.end(JSON.stringify(payload));
     });

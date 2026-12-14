@@ -1,0 +1,3 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Plugin Doctor" type="NodeJSConfigurationType" path-to-js-file="scripts/install.mjs" application-parameters="doctor" working-dir="$PROJECT_DIR$" />
+</component>

@@ -1,0 +1,7 @@
+name: polyglot_demo
+description: Flutter/Dart demo manifest for agy-run
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter

@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="JetBrains 联调栈" type="CompoundRunConfigurationType">
+    <toRun name="JetBrains API" type="NodeJSConfigurationType" />
+    <toRun name="JetBrains Check" type="ShConfigurationType" />
+  </configuration>
+</component>

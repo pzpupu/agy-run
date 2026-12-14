@@ -1,0 +1,9 @@
+{
+  "name": "agy-run-polyglot-demo",
+  "private": true,
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "echo \"build complete\"",
+    "test": "echo \"all npm tests passed\""
+  }
+}

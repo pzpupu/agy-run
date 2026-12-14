@@ -1,0 +1,11 @@
+[project]
+name = "polyglot-demo"
+version = "0.1.0"
+dependencies = ["fastapi>=0.115", "pytest>=8.0", "ruff>=0.6"]
+
+[tool.uv]
+dev-dependencies = ["pytest", "ruff"]
+
+[tool.poe.tasks]
+api = { cmd = "uvicorn app:main --reload", help = "启动 FastAPI 开发服务" }
+lint = { cmd = "ruff check .", help = "执行 Ruff 静态检查" }

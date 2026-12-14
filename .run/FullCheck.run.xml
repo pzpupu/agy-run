@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="JetBrains 完整检查" type="CompoundRunConfigurationType">
+    <toRun name="Run Tests" type="js.build_tools.npm" />
+    <toRun name="Validate Plugin" type="js.build_tools.npm" />
+  </configuration>
+</component>

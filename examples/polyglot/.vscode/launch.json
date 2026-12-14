@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API 服务",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.mjs",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Web 预览",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:5173"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "全栈联调",
+      "configurations": ["API 服务", "Web 预览"]
+    }
+  ]
+}

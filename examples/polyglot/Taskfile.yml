@@ -1,0 +1,11 @@
+version: "3"
+
+tasks:
+  watch:
+    desc: 监听文件变更并热重载
+    cmds:
+      - node server.mjs
+  verify:
+    desc: 执行全量质量校验
+    cmds:
+      - echo "verified"

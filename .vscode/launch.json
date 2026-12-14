@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "运行视图模型测试",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--test", "test/ui-view-model.test.mjs"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "插件健康自检（Doctor）",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/install.mjs",
+      "args": ["doctor"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "插件安装状态（Status）",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/install.mjs",
+      "args": ["status"],
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "诊断与状态组合",
+      "configurations": [
+        "插件健康自检（Doctor）",
+        "插件安装状态（Status）"
+      ]
+    }
+  ]
+}

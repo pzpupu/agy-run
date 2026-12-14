@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="JetBrains Check" type="ShConfigurationType">
+    <option name="EXECUTE_SCRIPT_FILE" value="false" />
+    <option name="SCRIPT_TEXT" value="echo &quot;JetBrains shell check ok&quot;" />
+    <option name="SCRIPT_WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+  </configuration>
+</component>

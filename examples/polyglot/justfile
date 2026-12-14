@@ -1,0 +1,7 @@
+# 启动本地开发服务
+dev:
+  node server.mjs
+
+# 格式化代码
+fmt:
+  echo "formatted"
